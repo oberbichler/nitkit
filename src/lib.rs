@@ -6,6 +6,7 @@
 //! `tauri` feature.
 
 pub mod app;
+pub mod bridge;
 pub mod events;
 pub mod http;
 pub mod paths;

@@ -610,6 +610,12 @@ mod tests {
             Some("opencode")
         );
 
+        // a bridge that does not know its agent's name yet sends the header empty
+        let headers = [("x-pdfnotator-agent", ""), ("mcp-session-id", "bridge-2")];
+        let (st, _, body) = send(&app, with_headers(&list, &headers)).await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        assert!(body["error"].is_null(), "{body}");
+
         // without it the request counts as direct and needs the `Mcp-*` headers
         let (st, _, body) = send(&app, rpc(&list)).await;
         assert_eq!(st, StatusCode::BAD_REQUEST);
