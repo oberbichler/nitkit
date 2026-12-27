@@ -6,6 +6,8 @@
 //! `tauri` feature.
 
 pub mod app;
+#[cfg(test)]
+mod bench;
 pub mod bridge;
 #[cfg(test)]
 mod conformance;
