@@ -34,8 +34,9 @@ pub struct AppSpec {
 pub struct ToolPolicy {
     /// The tool that starts a viewer the user has closed.
     pub open_tool: &'static str,
-    /// Tools with a long timeout, besides the blocking wait. The open tool
-    /// belongs here: opening may take long (launch the app, first compile).
+    /// Tools with a long timeout, besides the blocking wait and the open tool,
+    /// which always has one: opening may take long (launch the app, first
+    /// compile).
     pub long_timeout: &'static [&'static str],
     /// Tools that may be repeated after a connection error.
     pub retry_safe: &'static [&'static str],
@@ -57,6 +58,31 @@ pub struct Texts {
 }
 
 impl AppSpec {
+    /// Check what the compiler cannot: `name` is lowercase `[a-z0-9-]+` (it
+    /// goes into header and file names), `app_tools` returns an array of named
+    /// tools and the open tool is one of them. Call it in a test of the app.
+    pub fn validate(&self) -> Result<(), String> {
+        let name = self.name;
+        if name.is_empty()
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            return Err(format!("name {name:?} must be lowercase [a-z0-9-]+"));
+        }
+        let Value::Array(tools) = (self.app_tools)() else {
+            return Err("app_tools must return an array".into());
+        };
+        if let Some(tool) = tools.iter().find(|t| !t["name"].is_string()) {
+            return Err(format!("app tool without a name: {tool}"));
+        }
+        let open_tool = self.policy.open_tool;
+        if !tools.iter().any(|t| t["name"] == open_tool) {
+            return Err(format!("the open tool {open_tool} is not among app_tools"));
+        }
+        Ok(())
+    }
+
     /// The port from `{env_prefix}_PORT`, else the default.
     #[must_use]
     pub fn port(&self) -> u16 {
@@ -247,6 +273,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::test_support::test_spec;
+    use crate::{AppSpec, ToolPolicy};
 
     fn names(tools: &Value) -> Vec<&str> {
         tools
@@ -255,6 +282,41 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn specs_are_validated() {
+        assert_eq!(test_spec().validate(), Ok(()));
+        assert_eq!(crate::testkit::EXAMPLE_SPEC.validate(), Ok(()));
+        for name in ["", "PDFnotator", "my app", "a_b", "x/y"] {
+            let spec = AppSpec { name, ..*test_spec() };
+            assert!(spec.validate().unwrap_err().contains("lowercase"), "{name:?}");
+        }
+        let spec = AppSpec {
+            app_tools: || json!({ "name": "open_test" }),
+            ..*test_spec()
+        };
+        assert_eq!(spec.validate(), Err("app_tools must return an array".into()));
+        let spec = AppSpec {
+            app_tools: || json!([{ "description": "no name" }]),
+            ..*test_spec()
+        };
+        assert!(
+            spec.validate()
+                .unwrap_err()
+                .starts_with("app tool without a name")
+        );
+        let spec = AppSpec {
+            policy: ToolPolicy {
+                open_tool: "open_other",
+                ..test_spec().policy
+            },
+            ..*test_spec()
+        };
+        assert_eq!(
+            spec.validate(),
+            Err("the open tool open_other is not among app_tools".into())
+        );
     }
 
     #[test]

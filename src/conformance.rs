@@ -3,34 +3,19 @@
 //! github.com/modelcontextprotocol/modelcontextprotocol, `schema/2026-07-28/schema.json`).
 //! Strict clients such as opencode validate every result against it.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
 use crate::protocol::{Request, STATELESS_VERSION};
 use crate::server::{McpServer, answer_static};
-use crate::testkit::{EXAMPLE_SPEC, ExampleApp, comment};
+use crate::testkit::{EXAMPLE_SPEC, ExampleApp, assert_conformance, comment};
 use crate::{AppSpec, tasks};
 
-static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../tests/fixtures/mcp-schema-2026-07-28.json")).unwrap()
-});
-
-/// Fail with the schema errors unless `value` is a valid `definition`.
+/// [`assert_conformance`] with the arguments the other way round.
 #[track_caller]
 fn assert_valid(definition: &str, value: &Value) {
-    let mut schema = SCHEMA.clone();
-    assert!(
-        schema["$defs"].get(definition).is_some(),
-        "no definition {definition}"
-    );
-    schema["$ref"] = json!(format!("#/$defs/{definition}"));
-    let validator = jsonschema::validator_for(&schema).unwrap();
-    let errors: Vec<String> = validator
-        .iter_errors(value)
-        .map(|e| format!("{} at {}", e, e.instance_path()))
-        .collect();
-    assert!(errors.is_empty(), "{definition}: {errors:#?}\n{value:#}");
+    assert_conformance(value, definition);
 }
 
 fn meta(tasks: bool) -> Value {
@@ -116,18 +101,27 @@ async fn viewer_results_match_the_schema() {
         async move { server.handle(Some("agent"), &msg).await.unwrap() }
     };
 
-    for (name, arguments) in [
-        ("open_example", json!({ "path": path })),
-        ("viewer_status", json!({})),
-        ("wait_for_feedback", json!({ "path": path, "timeout_seconds": 0 })),
-        ("get_comments", json!({ "path": path, "ids": ["c1"] })),
-        ("get_comments", json!({ "path": path })),
+    for (name, arguments, ok) in [
+        ("open_example", json!({ "path": path }), true),
+        ("viewer_status", json!({}), true),
+        (
+            "wait_for_feedback",
+            json!({ "path": path, "timeout_seconds": 0 }),
+            true,
+        ),
+        ("get_comments", json!({ "path": path, "ids": ["c1"] }), true),
+        ("get_comments", json!({ "path": path }), false),
         (
             "reply",
             json!({ "path": path, "message": "done", "resolved_ids": ["c1"] }),
+            true,
         ),
-        ("wait_for_feedback", json!({ "path": path, "timeout_seconds": 0 })),
-        ("get_comments", json!({ "path": "/nowhere/missing.txt" })),
+        (
+            "wait_for_feedback",
+            json!({ "path": path, "timeout_seconds": 0 }),
+            true,
+        ),
+        ("get_comments", json!({ "path": "/nowhere/missing.txt" }), false),
     ] {
         let msg = request(
             json!(1),
@@ -135,7 +129,9 @@ async fn viewer_results_match_the_schema() {
             json!({ "name": name, "arguments": arguments }),
             false,
         );
-        assert_valid("CallToolResultResponse", &rpc(msg).await);
+        let r = rpc(msg).await;
+        assert_valid("CallToolResultResponse", &r);
+        assert_eq!(r["result"]["isError"] == true, !ok, "{name}: {r}");
     }
 
     let unknown = rpc(request(json!(2), "nope/nope", json!({}), false)).await;

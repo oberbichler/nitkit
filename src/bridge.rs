@@ -16,10 +16,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::AppSpec;
 use crate::protocol::{self, Request, code};
 use crate::server::answer_static;
 use crate::spec::WAIT_TOOL;
+use crate::{AppSpec, ToolPolicy};
 use crate::{paths, tasks, text};
 
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
@@ -174,8 +174,8 @@ pub struct Bridge {
     port: u16,
     /// Bounded timeout for fast calls (`tasks/*`, `viewer_status`, `reply`, `get_comments`).
     http_fast: ureq::Agent,
-    /// No global timeout for blocking `wait_for_feedback` and the tools in
-    /// [`ToolPolicy::long_timeout`](crate::ToolPolicy::long_timeout) (e.g. a first compile).
+    /// No global timeout for blocking `wait_for_feedback`, the open tool and
+    /// the tools in [`ToolPolicy::long_timeout`] (e.g. a first compile).
     http_long: ureq::Agent,
     /// Short timeout for best-effort notifications (`notifications/cancelled`, EOF cleanup).
     http_notify: ureq::Agent,
@@ -193,6 +193,13 @@ pub struct Bridge {
     tasks: Mutex<HashMap<String, TrackedTask>>,
 }
 
+/// Whether a call of `tool_name` may take long: the open tool, the tools of
+/// [`ToolPolicy::long_timeout`] and a blocking wait (not run as a task).
+fn needs_long_timeout(policy: &ToolPolicy, tool_name: Option<&str>, params: &Value) -> bool {
+    tool_name.is_some_and(|n| n == policy.open_tool || policy.long_timeout.contains(&n))
+        || (tool_name == Some(WAIT_TOOL) && !tasks::declared(params))
+}
+
 impl Bridge {
     #[must_use]
     pub fn new(spec: &'static AppSpec, port: u16) -> Self {
@@ -205,10 +212,6 @@ impl Bridge {
         fast_timeout: Duration,
         notify_timeout: Duration,
     ) -> Self {
-        debug_assert!(
-            spec.policy.long_timeout.contains(&spec.policy.open_tool),
-            "ToolPolicy::long_timeout must contain the open tool"
-        );
         let http_fast = ureq::Agent::config_builder()
             .timeout_connect(Some(FAST_CONNECT_TIMEOUT.min(fast_timeout)))
             .timeout_global(Some(fast_timeout))
@@ -512,9 +515,7 @@ impl Bridge {
         let policy = &self.spec.policy;
         let reopens = tool_name == Some(policy.open_tool);
         let safe_to_retry = retry_safe_tool(self.spec, tool_name);
-        let needs_long_timeout = tool_name.is_some_and(|n| policy.long_timeout.contains(&n))
-            || (tool_name == Some(WAIT_TOOL) && !tasks::declared(params));
-        let agent = if needs_long_timeout {
+        let agent = if needs_long_timeout(policy, tool_name, params) {
             &self.http_long
         } else {
             &self.http_fast
@@ -1254,6 +1255,27 @@ mod tests {
             r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
         );
         assert!(t0.elapsed() < Duration::from_secs(2), "notify must not hang");
+    }
+
+    #[test]
+    fn the_open_tool_always_has_the_long_timeout() {
+        // a release build has no debug assertion to catch an open tool missing here
+        let policy = ToolPolicy {
+            long_timeout: &["compile"],
+            ..EXAMPLE_SPEC.policy
+        };
+        let call = |name: &str| needs_long_timeout(&policy, Some(name), &json!({ "name": name }));
+        assert!(call("open_example"));
+        assert!(call("compile"));
+        assert!(call("wait_for_feedback"));
+        assert!(!call("viewer_status"));
+        let task_wait = json!({ "name": "wait_for_feedback", "_meta": { tasks::META_CAPABILITIES: { "extensions": { tasks::EXTENSION: {} } } } });
+        assert!(!needs_long_timeout(
+            &policy,
+            Some("wait_for_feedback"),
+            &task_wait
+        ));
+        assert!(!needs_long_timeout(&policy, None, &json!({})));
     }
 
     /// A blocking wait of a client without tasks must not run into the

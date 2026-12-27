@@ -20,8 +20,10 @@ All notable changes to this project are documented here. The format is based on
   nothing to tells the agent to keep waiting (`text::keep_waiting_note`)
 - Review channel per document: queued comments, one listening agent at a time, nothing lost when a result does not
   arrive, the request goes away or rendering the comments panics
-- `AppSpec`, `App` and `Doc` as the interface of an app; events to the UI, with `tauri::AppHandle` behind the `tauri`
-  feature
+- `AppSpec`, `App` and `Doc` as the interface of an app, with `BoxFuture` re-exported and `AppSpec::validate` for the
+  app's tests; events to the UI, with `tauri::AppHandle` behind the `tauri` feature
+- stdio bridge: the open tool always has the long timeout, whether `ToolPolicy::long_timeout` lists it or not
 - Path helpers for agent-supplied paths, marker and lock files
-- Example app behind the `testkit` feature
-- Conformance tests against the official MCP 2026-07-28 JSON schema and benchmarks
+- Example app and `testkit::assert_conformance` (checks results against the official MCP 2026-07-28 JSON schema)
+  behind the `testkit` feature
+- Conformance tests against that schema, benchmarks and a CI job for the minimum supported Rust version (1.92)

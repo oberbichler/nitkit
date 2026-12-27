@@ -17,6 +17,10 @@ See [docs/design.md](docs/design.md) (German) for the design.
 ```toml
 [dependencies]
 notator-core = { git = "https://github.com/oberbichler/notator-core", tag = "v0.1.0", features = ["tauri"] }
+# used by the example below
+axum = "0.8"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 
 [dev-dependencies]
 notator-core = { git = "https://github.com/oberbichler/notator-core", tag = "v0.1.0", features = ["testkit"] }
@@ -24,10 +28,10 @@ notator-core = { git = "https://github.com/oberbichler/notator-core", tag = "v0.
 
 The repository and the tag are not published yet. Until then, use a path dependency on a local checkout.
 
-| Feature   | Adds                                                        |
-| --------- | ----------------------------------------------------------- |
-| `tauri`   | `tauri::AppHandle` as an event sink                         |
-| `testkit` | An example app for the tests of the core and of the apps    |
+| Feature   | Adds                                                            |
+| --------- | --------------------------------------------------------------- |
+| `tauri`   | `tauri::AppHandle` as an event sink                             |
+| `testkit` | An example app and MCP schema checks for the tests of the apps  |
 
 ## A new app
 
@@ -41,7 +45,9 @@ use notator_core::events::Emitter;
 use notator_core::protocol::code;
 use notator_core::review::Channel;
 use notator_core::text::text;
-use notator_core::{App, AppSpec, CallCtx, Comment, Doc, McpServer, RpcResult, Texts, ToolPolicy, mcp_router};
+use notator_core::{
+    App, AppSpec, BoxFuture, CallCtx, Comment, Doc, McpServer, RpcResult, Texts, ToolPolicy, mcp_router,
+};
 use serde_json::{Value, json};
 
 static SPEC: AppSpec = AppSpec {
@@ -53,7 +59,7 @@ static SPEC: AppSpec = AppSpec {
     forward_env: &[],
     policy: ToolPolicy {
         open_tool: "open_file",
-        long_timeout: &["open_file"], // must contain the open tool
+        long_timeout: &[], // tools that may take long besides the open tool and the wait
         retry_safe: &["wait_for_feedback", "get_comments", "viewer_status"],
     },
     texts: Texts {
@@ -120,7 +126,6 @@ struct Viewer {
     file: Arc<File>,
 }
 
-// `BoxFuture` is the one of the `futures-util` crate.
 impl App for Viewer {
     type Doc = File;
 
@@ -132,7 +137,7 @@ impl App for Viewer {
         Ok(self.file.clone())
     }
 
-    fn reopen<'a>(&'a self, _path: &'a str) -> futures_util::future::BoxFuture<'a, Result<Option<Arc<File>>, String>> {
+    fn reopen<'a>(&'a self, _path: &'a str) -> BoxFuture<'a, Result<Option<Arc<File>>, String>> {
         Box::pin(async { Ok(None) })
     }
 
@@ -145,7 +150,7 @@ impl App for Viewer {
         _ctx: CallCtx<'a>,
         _name: &'a str,
         _args: Value,
-    ) -> futures_util::future::BoxFuture<'a, Result<Vec<Value>, String>> {
+    ) -> BoxFuture<'a, Result<Vec<Value>, String>> {
         Box::pin(async { Ok(vec![text("Opened. Now call wait_for_feedback.")]) })
     }
 }
@@ -173,6 +178,9 @@ async fn main() -> std::io::Result<()> {
 When the app exits, it calls `McpServer::shutdown`. If the user closed it, it first writes
 `paths::closed_marker`, so that waiting agents do not start it again. `mcp_router` serves the app's own routes next to
 `/mcp` and only lets local clients reach them (see the [`http`](src/http.rs) module).
+
+In its tests, an app checks its spec with `AppSpec::validate` and its results against the official MCP schema with
+`testkit::assert_conformance` (feature `testkit`).
 
 ## Ports
 

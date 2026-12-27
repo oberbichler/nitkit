@@ -10,8 +10,8 @@ rust-version = "1.92"
 [features]
 # `tauri::AppHandle` as an event sink
 tauri = ["dep:tauri"]
-# example app for the tests of the core and of the apps
-testkit = []
+# example app and MCP schema checks for the tests of the core and of the apps
+testkit = ["dep:jsonschema"]
 
 [dependencies]
 axum = "0.8"
@@ -24,6 +24,8 @@ ureq = { version = "3", default-features = false, features = ["json", "rustls"] 
 uuid = { version = "1", features = ["v4"] }
 # only the runtime behind `AppHandle`; the apps enable what else they need
 tauri = { version = "2", default-features = false, features = ["wry"], optional = true }
+# `testkit::assert_conformance`
+jsonschema = { version = "0.67", default-features = false, optional = true }
 
 [dev-dependencies]
 http-body-util = "0.1"

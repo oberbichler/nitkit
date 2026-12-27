@@ -25,6 +25,8 @@ pub mod text;
 pub mod tools;
 
 pub use app::{App, CallCtx, Comment, Doc, ReplyNotes};
+/// The boxed future of the [`App`] and [`Doc`] methods.
+pub use futures_util::future::BoxFuture;
 pub use http::{guard_layer, mcp_router};
 pub use protocol::RpcResult;
 pub use server::{McpServer, answer_static};

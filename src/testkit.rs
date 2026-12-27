@@ -1,5 +1,6 @@
 //! An example app with in-memory documents, for the tests of the core and of
-//! the apps built on it (feature `testkit`).
+//! the apps built on it (feature `testkit`), and [`assert_conformance`] to
+//! check results against the official MCP schema.
 //!
 //! Documents are identified by their path string; nothing touches the file
 //! system. A path counts as existing on disk once it was opened or announced
@@ -8,7 +9,7 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
@@ -19,6 +20,33 @@ use crate::protocol::code;
 use crate::review::Channel;
 use crate::text::{shorten, text};
 use crate::{AppSpec, RpcResult, Texts, ToolPolicy};
+
+/// The official MCP 2026-07-28 JSON schema, from
+/// github.com/modelcontextprotocol/modelcontextprotocol,
+/// `schema/2026-07-28/schema.json`.
+static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../tests/fixtures/mcp-schema-2026-07-28.json")).unwrap()
+});
+
+/// Fail with the schema errors unless `response` is a valid `definition` of
+/// the MCP 2026-07-28 schema, e.g. `CallToolResultResponse` for a whole
+/// `tools/call` response. Strict clients such as opencode validate every
+/// result against it.
+#[track_caller]
+pub fn assert_conformance(response: &Value, definition: &str) {
+    let mut schema = SCHEMA.clone();
+    assert!(
+        schema["$defs"].get(definition).is_some(),
+        "no definition {definition}"
+    );
+    schema["$ref"] = json!(format!("#/$defs/{definition}"));
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let errors: Vec<String> = validator
+        .iter_errors(response)
+        .map(|e| format!("{} at {}", e, e.instance_path()))
+        .collect();
+    assert!(errors.is_empty(), "{definition}: {errors:#?}\n{response:#}");
+}
 
 /// Comments longer than this are shortened in `wait_for_feedback`.
 const COMPACT_LIMIT: usize = 80;
