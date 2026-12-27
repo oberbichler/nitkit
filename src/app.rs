@@ -83,9 +83,12 @@ pub trait App: Send + Sync + 'static {
     fn resolve(&self, path: Option<&str>) -> Result<Arc<Self::Doc>, String>;
 
     /// Open a document again that is not open (the app was restarted, the
-    /// tab closed by a crash). Fails if the file does not exist; the core then
-    /// reports the error of [`Self::resolve`].
-    fn reopen<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<Arc<Self::Doc>, String>>;
+    /// tab closed by a crash). `Ok(None)`: nothing to reopen (the path is
+    /// invalid or not an existing file), the agent gets the error of
+    /// [`Self::resolve`]. `Err`: the file exists but opening it failed, the
+    /// agent gets this error.
+    fn reopen<'a>(&'a self, path: &'a str)
+    -> BoxFuture<'a, Result<Option<Arc<Self::Doc>>, String>>;
 
     /// All open documents, in tab order.
     fn documents(&self) -> Vec<Arc<Self::Doc>>;

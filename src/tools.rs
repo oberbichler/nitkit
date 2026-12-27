@@ -152,7 +152,11 @@ async fn resolve_or_reopen<A: App>(app: &A, path: Option<&str>) -> Result<Arc<A:
     let Some(raw) = path.map(str::trim).filter(|p| !p.is_empty()) else {
         return Err(err);
     };
-    app.reopen(raw).await.map_err(|_| err)
+    match app.reopen(raw).await {
+        Ok(Some(doc)) => Ok(doc),
+        Ok(None) => Err(err),
+        Err(e) => Err(e),
+    }
 }
 
 /// Wait for comments. Returns the result content and the comments in it.
@@ -449,6 +453,28 @@ mod tests {
             result_text(&r).starts_with("/docs/gone.txt is not open in example"),
             "the error of resolve: {r}"
         );
+    }
+
+    #[tokio::test]
+    async fn reopen_errors_are_passed_through() {
+        let (server, app) = server();
+        app.add_file(X);
+        app.add_broken_file("/docs/broken.txt");
+        let wait = |path: &str| json!({ "name": "wait_for_feedback", "arguments": { "path": path, "timeout_seconds": 0 } });
+        // reopened
+        let r = call(&server, None, &wait(X)).await;
+        assert_eq!(r["isError"], false, "{r}");
+        // nothing to reopen: the error of resolve
+        let r = call(&server, None, &wait("/docs/gone.txt")).await;
+        assert_eq!(r["isError"], true);
+        assert!(
+            result_text(&r).starts_with("/docs/gone.txt is not open in example"),
+            "{r}"
+        );
+        // the file exists but cannot be opened: that error
+        let r = call(&server, None, &wait("/docs/broken.txt")).await;
+        assert_eq!(r["isError"], true);
+        assert_eq!(result_text(&r), "cannot open /docs/broken.txt: broken file");
     }
 
     #[tokio::test]

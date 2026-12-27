@@ -129,6 +129,8 @@ pub struct ExampleApp {
     docs: Mutex<Vec<Arc<ExampleDoc>>>,
     /// Paths that "exist on disk": opened once or added with [`Self::add_file`].
     files: Mutex<HashSet<String>>,
+    /// Paths that exist on disk but cannot be opened.
+    broken: Mutex<HashSet<String>>,
     next_id: AtomicU64,
 }
 
@@ -139,6 +141,7 @@ impl ExampleApp {
             emitter: Arc::new(Emitter::default()),
             docs: Mutex::default(),
             files: Mutex::default(),
+            broken: Mutex::default(),
             next_id: AtomicU64::new(1),
         })
     }
@@ -153,10 +156,18 @@ impl ExampleApp {
         self.files.lock().unwrap().insert(path.to_owned());
     }
 
+    /// Let `path` exist on disk, but fail to open it.
+    pub fn add_broken_file(&self, path: &str) {
+        self.broken.lock().unwrap().insert(path.to_owned());
+    }
+
     /// Open `path`, in its existing tab if it is open already.
     pub fn open(&self, path: &str) -> Result<Arc<ExampleDoc>, String> {
         if !path.starts_with('/') {
             return Err(format!("path must be absolute: {path}"));
+        }
+        if self.broken.lock().unwrap().contains(path) {
+            return Err(format!("cannot open {path}: broken file"));
         }
         self.add_file(path);
         let mut docs = self.docs.lock().unwrap();
@@ -255,12 +266,16 @@ impl App for ExampleApp {
         }
     }
 
-    fn reopen<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<Arc<ExampleDoc>, String>> {
+    fn reopen<'a>(
+        &'a self,
+        path: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Arc<ExampleDoc>>, String>> {
         Box::pin(async move {
-            if !self.files.lock().unwrap().contains(path) {
-                return Err(format!("file does not exist: {path}"));
+            let exists = |set: &Mutex<HashSet<String>>| set.lock().unwrap().contains(path);
+            if !exists(&self.files) && !exists(&self.broken) {
+                return Ok(None);
             }
-            self.open(path)
+            self.open(path).map(Some)
         })
     }
 
