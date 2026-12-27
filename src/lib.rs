@@ -7,6 +7,7 @@
 
 pub mod app;
 pub mod events;
+pub mod http;
 pub mod paths;
 pub mod protocol;
 pub mod review;
@@ -19,6 +20,7 @@ pub mod text;
 pub mod tools;
 
 pub use app::{App, CallCtx, Comment, Doc, ReplyNotes};
+pub use http::{guard_layer, mcp_router};
 pub use protocol::RpcResult;
 pub use server::{McpServer, answer_static};
 pub use spec::{AppSpec, Texts, ToolPolicy};

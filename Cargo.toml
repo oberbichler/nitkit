@@ -14,6 +14,7 @@ tauri = ["dep:tauri"]
 testkit = []
 
 [dependencies]
+axum = "0.8"
 base64 = "0.23"
 # only `BoxFuture`
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
@@ -25,9 +26,11 @@ uuid = { version = "1", features = ["v4"] }
 tauri = { version = "2", default-features = false, features = ["wry"], optional = true }
 
 [dev-dependencies]
+http-body-util = "0.1"
 proptest = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "test-util"] }
+tower = { version = "0.5", features = ["util"] }
 
 [lints.rust]
 unsafe_code = "forbid"
