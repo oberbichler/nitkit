@@ -34,10 +34,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Builds without features
+        run: cargo check
       - run: cargo test --all-features
       - name: Docs build without warnings
         if: runner.os == 'Linux'
-        run: cargo doc --no-deps --document-private-items
+        run: cargo doc --no-deps --document-private-items --all-features
         env:
           RUSTDOCFLAGS: -D warnings
 

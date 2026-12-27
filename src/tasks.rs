@@ -184,12 +184,7 @@ impl Tasks {
     /// should the result never be fetched (or the task was cancelled meanwhile).
     /// Returns a signal notified once the undelivered result is fetched or dropped
     /// (`None` if there were no comments to guard).
-    pub fn complete(
-        &self,
-        id: &str,
-        result: Value,
-        requeue: Option<Requeue>,
-    ) -> Option<Arc<Notify>> {
+    pub fn complete(&self, id: &str, result: Value, requeue: Option<Requeue>) -> Option<Arc<Notify>> {
         let (unused, settled) = {
             let mut map = self.map.lock().unwrap();
             match map.get_mut(id) {
@@ -301,11 +296,7 @@ impl Tasks {
     /// Whether a non-expired task with this id exists (for `tasks/update`).
     pub fn contains(&self, id: &str) -> bool {
         let now = SystemTime::now();
-        self.map
-            .lock()
-            .unwrap()
-            .get(id)
-            .is_some_and(|e| !e.expired(now))
+        self.map.lock().unwrap().get(id).is_some_and(|e| !e.expired(now))
     }
 }
 
@@ -470,10 +461,6 @@ mod tests {
             .expect("settled must be notified on fetch");
 
         let (id2, _, _) = tasks.create(Duration::from_mins(1));
-        assert!(
-            tasks
-                .complete(&id2, json!({ "content": [] }), None)
-                .is_none()
-        );
+        assert!(tasks.complete(&id2, json!({ "content": [] }), None).is_none());
     }
 }

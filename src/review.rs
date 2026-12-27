@@ -347,14 +347,8 @@ impl<T: Comment> Channel<T> {
         let token = self.next_wait.fetch_add(1, Ordering::SeqCst);
         *self.latest_waiter.lock().unwrap() = waiter.clone();
         self.waiters.lock().unwrap().push((token, waiter.clone()));
-        let guard = WaiterGuard {
-            channel: self,
-            token,
-        };
-        let outcome = self
-            .queue
-            .wait(timeout, cancel, || (self.on_change)())
-            .await;
+        let guard = WaiterGuard { channel: self, token };
+        let outcome = self.queue.wait(timeout, cancel, || (self.on_change)()).await;
         // WaiterGuard::drop removes the waiter and emits one consistent status update
         drop(guard);
         let items = match outcome {
@@ -487,8 +481,7 @@ mod tests {
     }
 
     async fn wait(q: &FeedbackQueue<C>, secs: u64) -> WaitOutcome<C> {
-        q.wait(Duration::from_secs(secs), &Notify::new(), || {})
-            .await
+        q.wait(Duration::from_secs(secs), &Notify::new(), || {}).await
     }
 
     /// Start a waiter in the background and wait until it is listening.
@@ -575,11 +568,7 @@ mod tests {
         assert_eq!(waiter.await.unwrap(), WaitOutcome::Cancelled);
         assert_eq!(q.listeners(), 0);
         q.push([item("c2")]);
-        assert_eq!(
-            ids(&wait(&q, 1).await),
-            ["c2"],
-            "comments wait for the next call"
-        );
+        assert_eq!(ids(&wait(&q, 1).await), ["c2"], "comments wait for the next call");
     }
 
     #[tokio::test]
@@ -778,9 +767,7 @@ mod tests {
     #[tokio::test]
     async fn history_keeps_the_latest_delivered_comments() {
         let (channel, _, _) = channel();
-        let all: Vec<C> = (0..=HISTORY_LIMIT)
-            .map(|i| item(&format!("c{i}")))
-            .collect();
+        let all: Vec<C> = (0..=HISTORY_LIMIT).map(|i| item(&format!("c{i}"))).collect();
         channel.push(all);
         receive(&channel, 0).await.unwrap();
         channel.push(vec![item("c2:again")]);

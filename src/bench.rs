@@ -79,9 +79,7 @@ const TASKS_META: &str = r#""_meta":{"io.modelcontextprotocol/protocolVersion":"
 #[ignore = "performance benchmark"]
 fn b1_bridge_http_roundtrip() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let listener = rt
-        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
-        .unwrap();
+    let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
     let port = listener.local_addr().unwrap().port();
     let accepts = Arc::new(AtomicUsize::new(0));
     let app = ExampleApp::new();
@@ -157,9 +155,7 @@ fn b1_bridge_http_roundtrip() {
 #[ignore = "performance benchmark"]
 fn b2_wait_delivery_and_progress_latency() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let listener = rt
-        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
-        .unwrap();
+    let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
     let port = listener.local_addr().unwrap().port();
     let app = ExampleApp::new();
     app.open(DOC).unwrap();

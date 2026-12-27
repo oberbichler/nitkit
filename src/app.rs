@@ -105,8 +105,7 @@ pub trait App: Send + Sync + 'static {
     /// invalid or not an existing file), the agent gets the error of
     /// [`Self::resolve`]. `Err`: the file exists but opening it failed, the
     /// agent gets this error.
-    fn reopen<'a>(&'a self, path: &'a str)
-    -> BoxFuture<'a, Result<Option<Arc<Self::Doc>>, String>>;
+    fn reopen<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<Option<Arc<Self::Doc>>, String>>;
 
     /// All open documents, in tab order.
     fn documents(&self) -> Vec<Arc<Self::Doc>>;

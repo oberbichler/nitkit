@@ -62,16 +62,12 @@ pub fn run(spec: &'static AppSpec) {
                 bridge.begin(&req.id);
                 std::thread::spawn(move || {
                     let stop = Arc::new(StopSignal::default());
-                    let progress =
-                        req.params
-                            .pointer("/_meta/progressToken")
-                            .cloned()
-                            .map(|token| {
-                                let (stop, write) = (stop.clone(), write.clone());
-                                std::thread::spawn(move || {
-                                    keep_alive(&token, &stop, PROGRESS_INTERVAL, write);
-                                })
-                            });
+                    let progress = req.params.pointer("/_meta/progressToken").cloned().map(|token| {
+                        let (stop, write) = (stop.clone(), write.clone());
+                        std::thread::spawn(move || {
+                            keep_alive(&token, &stop, PROGRESS_INTERVAL, write);
+                        })
+                    });
                     let resp = bridge.forward(&line, req.id.clone());
                     bridge.track_task(&req, &resp);
                     stop.stop();
@@ -121,21 +117,13 @@ impl StopSignal {
 
     fn wait_timeout(&self, timeout: Duration) -> bool {
         let guard = self.done.lock().unwrap();
-        let (guard, _) = self
-            .cv
-            .wait_timeout_while(guard, timeout, |done| !*done)
-            .unwrap();
+        let (guard, _) = self.cv.wait_timeout_while(guard, timeout, |done| !*done).unwrap();
         *guard
     }
 }
 
 /// Send `notifications/progress` for `token` until `stop` is signalled.
-pub(crate) fn keep_alive(
-    token: &Value,
-    stop: &StopSignal,
-    interval: Duration,
-    write: impl Fn(&Value),
-) {
+pub(crate) fn keep_alive(token: &Value, stop: &StopSignal, interval: Duration, write: impl Fn(&Value)) {
     let mut ticks = 0u64;
     let mut next = Instant::now() + interval;
     loop {
@@ -217,6 +205,10 @@ impl Bridge {
         fast_timeout: Duration,
         notify_timeout: Duration,
     ) -> Self {
+        debug_assert!(
+            spec.policy.long_timeout.contains(&spec.policy.open_tool),
+            "ToolPolicy::long_timeout must contain the open tool"
+        );
         let http_fast = ureq::Agent::config_builder()
             .timeout_connect(Some(FAST_CONNECT_TIMEOUT.min(fast_timeout)))
             .timeout_global(Some(fast_timeout))
@@ -255,20 +247,8 @@ impl Bridge {
     /// Cancel all in-flight calls and tracked tasks when stdin closes (agent exited/crashed),
     /// so no orphaned waiters remain in the viewer.
     pub(crate) fn shutdown(&self) {
-        let running: Vec<Value> = self
-            .running
-            .lock()
-            .unwrap()
-            .drain()
-            .map(|(_, id)| id)
-            .collect();
-        let tasks: Vec<String> = self
-            .tasks
-            .lock()
-            .unwrap()
-            .drain()
-            .map(|(id, _)| id)
-            .collect();
+        let running: Vec<Value> = self.running.lock().unwrap().drain().map(|(_, id)| id).collect();
+        let tasks: Vec<String> = self.tasks.lock().unwrap().drain().map(|(id, _)| id).collect();
         if (running.is_empty() && tasks.is_empty()) || !self.alive() {
             return;
         }
@@ -463,10 +443,7 @@ impl Bridge {
 
     /// A forwarded request starts.
     fn begin(&self, id: &Value) {
-        self.running
-            .lock()
-            .unwrap()
-            .insert(id.to_string(), id.clone());
+        self.running.lock().unwrap().insert(id.to_string(), id.clone());
     }
 
     /// A forwarded request ended; returns whether the client cancelled it.
@@ -528,12 +505,7 @@ impl Bridge {
     }
 
     /// [`Self::forward`] with `launcher` starting the viewer.
-    fn forward_with(
-        &self,
-        line: &str,
-        id: Value,
-        launcher: impl FnOnce() -> Result<(), String>,
-    ) -> Value {
+    fn forward_with(&self, line: &str, id: Value, launcher: impl FnOnce() -> Result<(), String>) -> Value {
         let msg = serde_json::from_str::<Value>(line).unwrap_or_default();
         let params = msg.get("params").unwrap_or(&Value::Null);
         let tool_name = params.get("name").and_then(Value::as_str);
@@ -656,8 +628,7 @@ impl Bridge {
         let deadline = Instant::now() + LAUNCH_TIMEOUT;
         // Serialise launches across independent `--mcp` bridge processes so two
         // simultaneous starts do not spawn a second viewer instance.
-        let _lock = match acquire_launch_lock(self.spec.name, self.port, deadline, || self.alive())
-        {
+        let _lock = match acquire_launch_lock(self.spec.name, self.port, deadline, || self.alive()) {
             LockOutcome::Acquired(guard) => guard,
             LockOutcome::ViewerReady => return Ok(()),
             LockOutcome::TimedOut => {
@@ -700,12 +671,7 @@ impl Drop for LaunchLockGuard {
 
 /// Atomically acquire the cross-process launch lock of `app` for `port`, waiting if another
 /// bridge is currently starting the viewer and removing stale lock files left by crashes.
-fn acquire_launch_lock(
-    app: &str,
-    port: u16,
-    deadline: Instant,
-    is_alive: impl Fn() -> bool,
-) -> LockOutcome {
+fn acquire_launch_lock(app: &str, port: u16, deadline: Instant, is_alive: impl Fn() -> bool) -> LockOutcome {
     let path = paths::launch_lock(app, port);
     let stale_after = LAUNCH_TIMEOUT + Duration::from_secs(5);
     loop {
@@ -821,26 +787,15 @@ fn launch_viewer(spec: &AppSpec) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::AppSpec;
     use crate::app::Doc;
     use crate::server::McpServer;
     use crate::testkit::{EXAMPLE_SPEC, ExampleApp, ExampleDoc, comment};
-    use crate::{AppSpec, ToolPolicy};
-
-    /// The example app's tools with the policy pdfnotator has for its own.
-    const POLICY: ToolPolicy = ToolPolicy {
-        open_tool: "open_example",
-        long_timeout: &["open_example"],
-        retry_safe: &["wait_for_feedback", "get_comments", "viewer_status"],
-    };
 
     /// The example app's spec under `name`. Tests that touch marker or lock
     /// files pass a name of their own so parallel tests cannot collide.
     fn spec_named(name: &'static str) -> &'static AppSpec {
-        Box::leak(Box::new(AppSpec {
-            name,
-            policy: POLICY,
-            ..EXAMPLE_SPEC
-        }))
+        Box::leak(Box::new(AppSpec { name, ..EXAMPLE_SPEC }))
     }
 
     /// The bridge spec of the example app (same name, so the agent header matches).
@@ -861,9 +816,7 @@ mod tests {
     impl Viewer {
         fn start() -> Self {
             let rt = tokio::runtime::Runtime::new().unwrap();
-            let listener = rt
-                .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
-                .unwrap();
+            let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
             let port = listener.local_addr().unwrap().port();
             let app = ExampleApp::new();
             let server = McpServer::new(app.clone());
@@ -913,9 +866,7 @@ mod tests {
     #[test]
     fn answers_static_requests_locally() {
         let bridge = Bridge::new(spec(), 1);
-        let Route::Done(Some(r)) =
-            bridge.route(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
-        else {
+        let Route::Done(Some(r)) = bridge.route(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#) else {
             panic!("expected local answer")
         };
         assert_eq!(r["id"], 1);
@@ -930,9 +881,8 @@ mod tests {
         };
         assert_eq!(err["error"]["code"], code::PARSE_ERROR);
         assert!(matches!(
-            bridge.route(
-                r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"viewer_status"}}"#
-            ),
+            bridge
+                .route(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"viewer_status"}}"#),
             Route::Forward(_)
         ));
     }
@@ -948,9 +898,7 @@ mod tests {
             panic!("discovery must not launch the viewer")
         };
         assert_eq!(r["result"]["resultType"], "complete");
-        assert!(
-            r["result"]["capabilities"]["extensions"]["io.modelcontextprotocol/tasks"].is_object()
-        );
+        assert!(r["result"]["capabilities"]["extensions"]["io.modelcontextprotocol/tasks"].is_object());
         assert_eq!(
             r["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
             "example"
@@ -1021,13 +969,8 @@ mod tests {
         }
         let lost = task("tasks/get", &id);
         assert_eq!(lost["result"]["status"], "completed", "{lost}");
-        let text = lost["result"]["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap();
-        assert!(
-            text.contains("example was quit") && text.contains(path),
-            "{text}"
-        );
+        let text = lost["result"]["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("example was quit") && text.contains(path), "{text}");
         assert_eq!(
             task("tasks/get", &id)["error"]["code"],
             code::INVALID_PARAMS,
@@ -1063,18 +1006,11 @@ mod tests {
             })
             .to_string()
         };
-        for tool in [
-            "wait_for_feedback",
-            "get_comments",
-            "reply",
-            "viewer_status",
-        ] {
+        for tool in ["wait_for_feedback", "get_comments", "reply", "viewer_status"] {
             let r = bridge.forward_with(&call(tool), json!(5), || {
                 panic!("{tool} must not start the viewer")
             });
-            let text = r["result"]["content"][0]["text"]
-                .as_str()
-                .unwrap_or_default();
+            let text = r["result"]["content"][0]["text"].as_str().unwrap_or_default();
             assert!(
                 text.contains("The user closed /x/a.typ in notator-core-test-closed"),
                 "{tool}: {r}"
@@ -1095,9 +1031,7 @@ mod tests {
             Ok(())
         });
         assert!(launched.get(), "the open tool starts the viewer");
-        let text = r["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap_or_default();
+        let text = r["result"]["content"][0]["text"].as_str().unwrap_or_default();
         assert!(text.starts_with("Opened /x/a.typ"), "{r}");
 
         bridge.tasks.lock().unwrap().insert(
@@ -1113,9 +1047,7 @@ mod tests {
         }))
         .unwrap();
         let r = bridge.lost_task(&get, "t1");
-        let text = r["result"]["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap();
+        let text = r["result"]["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("review is finished"), "{text}");
         std::fs::remove_file(marker).unwrap();
         rt.shutdown_background();
@@ -1136,9 +1068,7 @@ mod tests {
     #[test]
     fn retries_only_calls_without_side_effects() {
         let call = |name: &str| {
-            format!(
-                r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}"}}}}"#
-            )
+            format!(r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}"}}}}"#)
         };
         let spec = spec();
         assert!(retry_safe(spec, &call("wait_for_feedback")));
@@ -1160,11 +1090,7 @@ mod tests {
         }));
         assert_eq!(
             forwarded_env(spec),
-            [
-                "NOTATOR_TEST_PORT",
-                "TYPST_FONT_PATHS",
-                "NOTATOR_TEST_REMOTE"
-            ]
+            ["NOTATOR_TEST_PORT", "TYPST_FONT_PATHS", "NOTATOR_TEST_REMOTE"]
         );
     }
 
@@ -1175,24 +1101,16 @@ mod tests {
         let worker = {
             let (stop, sent) = (stop.clone(), sent.clone());
             std::thread::spawn(move || {
-                keep_alive(
-                    &json!("tok"),
-                    &stop,
-                    Duration::from_millis(300),
-                    |v: &Value| {
-                        sent.lock().unwrap().push(v.clone());
-                    },
-                );
+                keep_alive(&json!("tok"), &stop, Duration::from_millis(300), |v: &Value| {
+                    sent.lock().unwrap().push(v.clone());
+                });
             })
         };
         std::thread::sleep(Duration::from_millis(100));
         assert!(sent.lock().unwrap().is_empty());
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while sent.lock().unwrap().is_empty() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "no progress notification"
-            );
+            assert!(std::time::Instant::now() < deadline, "no progress notification");
             std::thread::sleep(Duration::from_millis(10));
         }
         stop.stop();
@@ -1232,8 +1150,7 @@ mod tests {
         });
         wait_until("the wait starts", || doc.channel().listeners() == 1);
 
-        let cancel =
-            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}"#;
+        let cancel = r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}"#;
         let Route::Cancel(id) = bridge.route(cancel) else {
             panic!()
         };
@@ -1252,8 +1169,7 @@ mod tests {
         b.note_client(
             r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"copilot-cli","title":"GitHub Copilot CLI"}}}"#,
         );
-        let line =
-            r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"viewer_status"}}"#;
+        let line = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"viewer_status"}}"#;
         let Route::Forward(req) = b.route(line) else {
             panic!()
         };
@@ -1330,19 +1246,14 @@ mod tests {
         let resp = bridge.forward(status, json!(1));
         assert!(t0.elapsed() < Duration::from_secs(3), "must not hang");
         assert_eq!(resp["result"]["isError"], true);
-        let text = resp["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap_or_default();
+        let text = resp["result"]["content"][0]["text"].as_str().unwrap_or_default();
         assert!(text.starts_with("example viewer not reachable: "), "{text}");
 
         let t0 = Instant::now();
         bridge.notify_viewer(
             r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
         );
-        assert!(
-            t0.elapsed() < Duration::from_secs(2),
-            "notify must not hang"
-        );
+        assert!(t0.elapsed() < Duration::from_secs(2), "notify must not hang");
     }
 
     /// A blocking wait of a client without tasks must not run into the
@@ -1386,16 +1297,15 @@ mod tests {
         let barrier = Arc::new(std::sync::Barrier::new(4));
         let threads: Vec<_> = (0..4)
             .map(|_| {
-                let (launches, holder, barrier) =
-                    (launches.clone(), server_holder.clone(), barrier.clone());
+                let (launches, holder, barrier) = (launches.clone(), server_holder.clone(), barrier.clone());
                 std::thread::spawn(move || {
                     let b = Bridge::new(spec, port);
                     barrier.wait();
                     b.ensure_viewer_with(|| {
                         launches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         std::thread::sleep(Duration::from_millis(120));
-                        let listener = std::net::TcpListener::bind(("127.0.0.1", port))
-                            .map_err(|e| e.to_string())?;
+                        let listener =
+                            std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
                         *holder.lock().unwrap() = Some(listener);
                         Ok(())
                     })
@@ -1435,9 +1345,7 @@ mod tests {
         viewer.server.shutdown(true);
         viewer.rt.block_on(viewer.handle).unwrap().unwrap();
         let resp = waiter.join().unwrap();
-        let text = resp["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap_or_default();
+        let text = resp["result"]["content"][0]["text"].as_str().unwrap_or_default();
         assert!(text.contains("review is finished"), "got: {resp}");
     }
 }

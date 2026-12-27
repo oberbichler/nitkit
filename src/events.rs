@@ -111,12 +111,7 @@ impl RecordingSink {
     /// Names of all recorded events, in order.
     #[must_use]
     pub fn names(&self) -> Vec<String> {
-        self.0
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(n, _)| n.clone())
-            .collect()
+        self.0.lock().unwrap().iter().map(|(n, _)| n.clone()).collect()
     }
 
     /// Payload of the most recent event with this name.

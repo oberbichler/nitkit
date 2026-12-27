@@ -10,8 +10,8 @@ use tokio::sync::{Notify, watch};
 
 use crate::app::{App, Doc};
 use crate::protocol::{
-    META_SERVER, PROTOCOL_VERSIONS, Request, RpcResult, capabilities, code, invalid,
-    negotiate_version, reply, version_error,
+    META_SERVER, PROTOCOL_VERSIONS, Request, RpcResult, capabilities, code, invalid, negotiate_version,
+    reply, version_error,
 };
 use crate::tasks::{self, Tasks};
 use crate::{AppSpec, tools};
@@ -101,9 +101,7 @@ impl<A: App> McpServer<A> {
             return Some(resp);
         }
         let result = match req.method.as_str() {
-            "tools/call" if tools::runs_as_task(&req.params) => {
-                Ok(self.start_task(client, &req.params))
-            }
+            "tools/call" if tools::runs_as_task(&req.params) => Ok(self.start_task(client, &req.params)),
             "tools/call" => {
                 let call = self.begin_call(client, &req.id);
                 Ok(tools::call(self, client, &req.params, &call.cancel).await)
@@ -221,10 +219,7 @@ impl<A: App> McpServer<A> {
                 early.retain(|_, at| at.elapsed() < EARLY_CANCEL);
             }
         }
-        self.inflight
-            .lock()
-            .unwrap()
-            .insert(key.clone(), cancel.clone());
+        self.inflight.lock().unwrap().insert(key.clone(), cancel.clone());
         CallGuard {
             server: self,
             key,
@@ -318,10 +313,8 @@ mod tests {
     const A: &str = "/docs/a.txt";
 
     fn call(method: &str, params: Value) -> Value {
-        let req = Request::parse(
-            &json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }),
-        )
-        .unwrap();
+        let req = Request::parse(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))
+            .unwrap();
         answer_static(&EXAMPLE_SPEC, &req).unwrap()["result"].clone()
     }
 
@@ -348,10 +341,7 @@ mod tests {
 
     /// All text blocks of a tool result, joined.
     fn text_of(v: &Value) -> String {
-        let blocks = v["result"]["content"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
+        let blocks = v["result"]["content"].as_array().cloned().unwrap_or_default();
         blocks
             .iter()
             .filter_map(|b| b["text"].as_str())
@@ -376,22 +366,15 @@ mod tests {
             "2025-06-18"
         );
         let init = call("initialize", json!({}));
-        assert!(
-            init["instructions"]
-                .as_str()
-                .unwrap()
-                .contains("open in example")
-        );
+        assert!(init["instructions"].as_str().unwrap().contains("open in example"));
         assert!(init["capabilities"]["prompts"].is_object());
         assert_eq!(init["serverInfo"]["name"], "example");
     }
 
     #[test]
     fn discovery_advertises_tasks_and_versions() {
-        let req = Request::parse(
-            &json!({ "jsonrpc": "2.0", "id": 1, "method": "server/discover",
-            "params": { "_meta": meta(false) } }),
-        )
+        let req = Request::parse(&json!({ "jsonrpc": "2.0", "id": 1, "method": "server/discover",
+            "params": { "_meta": meta(false) } }))
         .unwrap();
         let r = answer_static(&EXAMPLE_SPEC, &req).unwrap();
         assert_eq!(r["result"]["resultType"], "complete");
@@ -403,10 +386,7 @@ mod tests {
         );
         // initialize-based clients never get the stateless revision
         assert_eq!(
-            call(
-                "initialize",
-                json!({ "protocolVersion": STATELESS_VERSION })
-            )["protocolVersion"],
+            call("initialize", json!({ "protocolVersion": STATELESS_VERSION }))["protocolVersion"],
             "2025-06-18"
         );
         // older clients' results stay as they were
@@ -416,18 +396,12 @@ mod tests {
     #[test]
     fn answers_the_other_static_methods() {
         assert_eq!(call("ping", json!({})), json!({}));
-        assert_eq!(
-            call("resources/list", json!({})),
-            json!({ "resources": [] })
-        );
+        assert_eq!(call("resources/list", json!({})), json!({ "resources": [] }));
         assert_eq!(
             call("resources/templates/list", json!({})),
             json!({ "resourceTemplates": [] })
         );
-        assert_eq!(
-            call("prompts/list", json!({}))["prompts"][0]["name"],
-            "review"
-        );
+        assert_eq!(call("prompts/list", json!({}))["prompts"][0]["name"], "review");
         // these need the app
         for method in ["tools/call", "tasks/get", "nope"] {
             let req = Request::parse(
@@ -467,10 +441,7 @@ mod tests {
         let support = |tasks: bool| {
             let tools = call("tools/list", json!({ "_meta": meta(tasks) }));
             let tools = tools["tools"].as_array().unwrap().clone();
-            let marked: Vec<_> = tools
-                .iter()
-                .filter(|t| t.get("execution").is_some())
-                .collect();
+            let marked: Vec<_> = tools.iter().filter(|t| t.get("execution").is_some()).collect();
             assert!(marked.len() <= 1);
             marked
                 .first()
@@ -529,10 +500,7 @@ mod tests {
     async fn unknown_method_is_an_error() {
         let (s, _) = server_with(&[]);
         let r = s
-            .handle(
-                None,
-                &json!({ "jsonrpc": "2.0", "id": 7, "method": "nope" }),
-            )
+            .handle(None, &json!({ "jsonrpc": "2.0", "id": 7, "method": "nope" }))
             .await
             .unwrap();
         assert_eq!(r["id"], 7);
@@ -603,7 +571,8 @@ mod tests {
             let msg = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
             async move { s.handle(Some("agent"), &msg).await.unwrap() }
         };
-        let wait = |tasks: bool| json!({ "name": "wait_for_feedback", "arguments": {}, "_meta": meta(tasks) });
+        let wait =
+            |tasks: bool| json!({ "name": "wait_for_feedback", "arguments": {}, "_meta": meta(tasks) });
 
         let created = rpc("tools/call", wait(true)).await;
         assert_eq!(created["result"]["resultType"], "task");
@@ -616,18 +585,11 @@ mod tests {
             code::MISSING_REQUIRED_CLIENT_CAPABILITY
         );
         assert_eq!(
-            rpc(
-                "tasks/get",
-                json!({ "taskId": "nope", "_meta": meta(true) })
-            )
-            .await["error"]["code"],
+            rpc("tasks/get", json!({ "taskId": "nope", "_meta": meta(true) })).await["error"]["code"],
             code::INVALID_PARAMS
         );
         wait_until(|| doc.channel().listeners() > 0).await;
-        assert_eq!(
-            rpc("tasks/get", get(true)).await["result"]["status"],
-            "working"
-        );
+        assert_eq!(rpc("tasks/get", get(true)).await["result"]["status"], "working");
         assert_eq!(
             rpc("tasks/update", get(true)).await["result"]["resultType"],
             "complete"
@@ -643,11 +605,7 @@ mod tests {
         };
         assert_eq!(done["result"]["status"], "completed");
         assert_eq!(done["result"]["result"]["resultType"], "complete");
-        assert!(
-            done["result"]["result"]["content"]
-                .to_string()
-                .contains("[c1]")
-        );
+        assert!(done["result"]["result"]["content"].to_string().contains("[c1]"));
 
         // cancelling releases the user's comments for the next wait
         let id = rpc("tools/call", wait(true)).await["result"]["taskId"]
@@ -661,10 +619,7 @@ mod tests {
             "complete"
         );
         wait_until(|| doc.channel().listeners() == 0).await;
-        assert_eq!(
-            rpc("tasks/get", cancel).await["result"]["status"],
-            "cancelled"
-        );
+        assert_eq!(rpc("tasks/get", cancel).await["result"]["status"], "cancelled");
     }
 
     /// Regression: comments in a task result the client never fetched were lost.
@@ -802,10 +757,7 @@ mod tests {
         s.set_agent_name("x", "  ");
         assert_eq!(s.agent_name(Some("x")), None);
         s.set_agent_name("x", "GitHub Copilot CLI");
-        assert_eq!(
-            s.agent_name(Some("x")).as_deref(),
-            Some("GitHub Copilot CLI")
-        );
+        assert_eq!(s.agent_name(Some("x")).as_deref(), Some("GitHub Copilot CLI"));
         assert_eq!(s.agent_name(None), None);
     }
 

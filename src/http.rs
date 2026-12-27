@@ -38,8 +38,7 @@ use crate::protocol::{self, code};
 use crate::server::McpServer;
 
 /// The layer of [`guard_layer`].
-pub type GuardLayer =
-    FromFnLayer<fn(Request, Next) -> BoxFuture<'static, Response>, (), (Request,)>;
+pub type GuardLayer = FromFnLayer<fn(Request, Next) -> BoxFuture<'static, Response>, (), (Request,)>;
 
 /// The router serving `server` on `/mcp`, guarded by [`guard_layer`].
 pub fn mcp_router<A: App>(server: Arc<McpServer<A>>) -> Router {
@@ -64,11 +63,7 @@ pub fn guard_layer() -> GuardLayer {
 fn guard(req: Request, next: Next) -> BoxFuture<'static, Response> {
     Box::pin(async move {
         if !host_ok(req.headers()) || !origin_ok(req.headers()) || cross_site(req.headers()) {
-            return (
-                StatusCode::FORBIDDEN,
-                "forbidden: only local clients are allowed",
-            )
-                .into_response();
+            return (StatusCode::FORBIDDEN, "forbidden: only local clients are allowed").into_response();
         }
         next.run(req).await
     })
@@ -126,8 +121,7 @@ const NAME_HEADER: &str = "mcp-name";
 /// to the viewer is internal and keeps the plain JSON-RPC conventions.
 fn direct_stateless(agent_header: &str, headers: &HeaderMap, msg: &Value) -> bool {
     !headers.contains_key(agent_header)
-        && msg.get("params").and_then(protocol::request_version)
-            == Some(protocol::STATELESS_VERSION)
+        && msg.get("params").and_then(protocol::request_version) == Some(protocol::STATELESS_VERSION)
 }
 
 /// What `Mcp-Name` must carry for this request, if anything.
@@ -145,13 +139,8 @@ fn expected_name<'a>(method: &str, params: &'a Value) -> Option<&'a str> {
 fn decoded(value: &HeaderValue) -> Option<String> {
     use base64::Engine;
     let raw = value.to_str().ok()?;
-    match raw
-        .strip_prefix("=?base64?")
-        .and_then(|r| r.strip_suffix("?="))
-    {
-        Some(b64) => {
-            String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b64).ok()?).ok()
-        }
+    match raw.strip_prefix("=?base64?").and_then(|r| r.strip_suffix("?=")) {
+        Some(b64) => String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b64).ok()?).ok(),
         None => Some(raw.to_owned()),
     }
 }
@@ -163,10 +152,7 @@ fn header_mismatch(agent_header: &str, headers: &HeaderMap, msg: &Value) -> Opti
     let params = msg.get("params")?;
     let body = protocol::request_version(params)?;
     let strict = direct_stateless(agent_header, headers, msg) && msg.get("id").is_some();
-    let method = msg
-        .get("method")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let method = msg.get("method").and_then(Value::as_str).unwrap_or_default();
     let mut checks = vec![(VERSION_HEADER, Some(body.to_owned()))];
     if strict {
         checks.push((METHOD_HEADER, Some(method.to_owned())));
@@ -174,29 +160,25 @@ fn header_mismatch(agent_header: &str, headers: &HeaderMap, msg: &Value) -> Opti
             checks.push((NAME_HEADER, Some(name.to_owned())));
         }
     }
-    let (header, problem) =
-        checks
-            .into_iter()
-            .find_map(|(header, want)| match headers.get(header) {
-                None if strict => Some((header, "is missing".to_owned())),
-                None => None,
-                Some(value) => {
-                    let got = if header == NAME_HEADER {
-                        decoded(value)
-                    } else {
-                        value.to_str().ok().map(str::to_owned)
-                    };
-                    (got != want).then(|| {
-                        (
-                            header,
-                            format!(
-                                "does not match the request body ({})",
-                                want.unwrap_or_default()
-                            ),
-                        )
-                    })
-                }
-            })?;
+    let (header, problem) = checks
+        .into_iter()
+        .find_map(|(header, want)| match headers.get(header) {
+            None if strict => Some((header, "is missing".to_owned())),
+            None => None,
+            Some(value) => {
+                let got = if header == NAME_HEADER {
+                    decoded(value)
+                } else {
+                    value.to_str().ok().map(str::to_owned)
+                };
+                (got != want).then(|| {
+                    (
+                        header,
+                        format!("does not match the request body ({})", want.unwrap_or_default()),
+                    )
+                })
+            }
+        })?;
     let err = protocol::error_response(
         msg.get("id").cloned().unwrap_or(Value::Null),
         code::HEADER_MISMATCH,
@@ -241,10 +223,7 @@ async fn mcp_post<A: App>(
             Some(id)
         });
     let client = client.as_deref();
-    if let (Some(client), Some(name)) = (
-        client,
-        headers.get(agent_header).and_then(|v| v.to_str().ok()),
-    ) {
+    if let (Some(client), Some(name)) = (client, headers.get(agent_header).and_then(|v| v.to_str().ok())) {
         server.set_agent_name(client, name);
     }
     if let Value::Array(batch) = &msg {
@@ -328,13 +307,7 @@ mod tests {
 
     #[test]
     fn loopback_detection() {
-        for ok in [
-            "127.0.0.1",
-            "127.0.0.1:4747",
-            "localhost:1",
-            "[::1]:4747",
-            "::1",
-        ] {
+        for ok in ["127.0.0.1", "127.0.0.1:4747", "localhost:1", "[::1]:4747", "::1"] {
             assert!(is_loopback_host(ok), "{ok}");
         }
         for bad in [
@@ -364,10 +337,7 @@ mod tests {
                 .insert("sec-fetch-site", HeaderValue::from_static("cross-site"));
             assert_eq!(send(&app, req).await.0, StatusCode::FORBIDDEN, "{uri}");
         }
-        assert_eq!(
-            send(&app, local("GET", "/api/status")).await.0,
-            StatusCode::OK
-        );
+        assert_eq!(send(&app, local("GET", "/api/status")).await.0, StatusCode::OK);
 
         let mut req = rpc(&json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }));
         req.headers_mut()
@@ -375,10 +345,8 @@ mod tests {
         assert_eq!(send(&app, req).await.0, StatusCode::FORBIDDEN);
 
         let mut req = rpc(&json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }));
-        req.headers_mut().insert(
-            header::ORIGIN,
-            HeaderValue::from_static("http://localhost:1420"),
-        );
+        req.headers_mut()
+            .insert(header::ORIGIN, HeaderValue::from_static("http://localhost:1420"));
         assert_eq!(send(&app, req).await.0, StatusCode::OK);
     }
 
@@ -495,10 +463,7 @@ mod tests {
         );
         let (st, _, body) = send(
             &app,
-            with_headers(
-                &call,
-                &[base[0], base[1], ("mcp-name", "=?base64?bm9wZQ==?=")],
-            ),
+            with_headers(&call, &[base[0], base[1], ("mcp-name", "=?base64?bm9wZQ==?=")]),
         )
         .await;
         // headers match; the unknown tool itself is the error
@@ -524,28 +489,18 @@ mod tests {
         let get = stateless(json!(2), "tasks/get", json!({ "taskId": "x" }));
         let (st, _, body) = send(
             &app,
-            with_headers(
-                &get,
-                &[version, ("mcp-method", "tasks/get"), ("mcp-name", "x")],
-            ),
+            with_headers(&get, &[version, ("mcp-method", "tasks/get"), ("mcp-name", "x")]),
         )
         .await;
         assert_eq!(st, StatusCode::BAD_REQUEST);
-        assert_eq!(
-            body["error"]["code"],
-            code::MISSING_REQUIRED_CLIENT_CAPABILITY
-        );
+        assert_eq!(body["error"]["code"], code::MISSING_REQUIRED_CLIENT_CAPABILITY);
     }
 
     #[tokio::test]
     async fn the_bridge_hop_keeps_plain_json_rpc() {
         let app = router();
         let unknown = stateless(json!(1), "nope/nope", json!({}));
-        let (st, _, body) = send(
-            &app,
-            with_headers(&unknown, &[("x-example-agent", "opencode")]),
-        )
-        .await;
+        let (st, _, body) = send(&app, with_headers(&unknown, &[("x-example-agent", "opencode")])).await;
         assert_eq!(st, StatusCode::OK);
         assert_eq!(body["error"]["code"], code::METHOD_NOT_FOUND);
     }
@@ -569,10 +524,7 @@ mod tests {
             self.0.resolve(path)
         }
 
-        fn reopen<'a>(
-            &'a self,
-            path: &'a str,
-        ) -> BoxFuture<'a, Result<Option<Arc<ExampleDoc>>, String>> {
+        fn reopen<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<Option<Arc<ExampleDoc>>, String>> {
             self.0.reopen(path)
         }
 
@@ -598,17 +550,11 @@ mod tests {
         let app = mcp_router(server.clone());
         let list = stateless(json!(1), "tools/list", json!({}));
 
-        let headers = [
-            ("x-pdfnotator-agent", "opencode"),
-            ("mcp-session-id", "bridge-1"),
-        ];
+        let headers = [("x-pdfnotator-agent", "opencode"), ("mcp-session-id", "bridge-1")];
         let (st, _, body) = send(&app, with_headers(&list, &headers)).await;
         assert_eq!(st, StatusCode::OK, "{body}");
         assert!(body["error"].is_null(), "{body}");
-        assert_eq!(
-            server.agent_name(Some("bridge-1")).as_deref(),
-            Some("opencode")
-        );
+        assert_eq!(server.agent_name(Some("bridge-1")).as_deref(), Some("opencode"));
 
         // a bridge that does not know its agent's name yet sends the header empty
         let headers = [("x-pdfnotator-agent", ""), ("mcp-session-id", "bridge-2")];

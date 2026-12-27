@@ -90,14 +90,8 @@ pub(crate) async fn call_delivering<A: App>(
 ) -> (Value, Delivery) {
     let app = server.app();
     let mut delivery: Delivery = None;
-    let name = params
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let args = params
-        .get("arguments")
-        .cloned()
-        .unwrap_or_else(|| json!({}));
+    let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+    let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
     let path = args.get("path").and_then(Value::as_str);
     let result = match name {
         WAIT_TOOL => match resolve_or_reopen(app.as_ref(), path).await {
@@ -106,8 +100,7 @@ pub(crate) async fn call_delivering<A: App>(
                     client: client.map(str::to_owned),
                     name: server.agent_name(client),
                 };
-                let (content, items) =
-                    wait_for_feedback(app.spec(), &doc, &args, cancel, waiter).await;
+                let (content, items) = wait_for_feedback(app.spec(), &doc, &args, cancel, waiter).await;
                 if !items.is_empty() {
                     delivery = Some(Box::new(move || doc.channel().requeue(items)) as Requeue);
                 }
@@ -180,8 +173,7 @@ async fn wait_for_feedback<D: Doc>(
         Err(WaitEnd::Closed) => return only(closed_note(spec, &path)),
         Err(WaitEnd::Superseded { by: None }) => {
             return only(
-                "A newer wait_for_feedback call for this document took over — ignore this result."
-                    .into(),
+                "A newer wait_for_feedback call for this document took over — ignore this result.".into(),
             );
         }
         Err(WaitEnd::Superseded { by: Some(agent) }) => {
@@ -204,10 +196,7 @@ async fn wait_for_feedback<D: Doc>(
 }
 
 async fn reply<D: Doc>(doc: &D, args: &Value) -> Vec<Value> {
-    let message = args
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let message = args.get("message").and_then(Value::as_str).unwrap_or_default();
     let resolved = string_list(args, "resolved_ids");
     doc.channel().agent_message(message, &resolved);
     let ReplyNotes { ok, notes } = doc.after_reply().await;
@@ -250,11 +239,7 @@ async fn get_comments<D: Doc>(doc: &Arc<D>, args: &Value) -> Result<Vec<Value>, 
 fn string_list(args: &Value, key: &str) -> Vec<String> {
     args.get(key)
         .and_then(Value::as_array)
-        .map(|ids| {
-            ids.iter()
-                .filter_map(|x| x.as_str().map(String::from))
-                .collect()
-        })
+        .map(|ids| ids.iter().filter_map(|x| x.as_str().map(String::from)).collect())
         .unwrap_or_default()
 }
 
@@ -351,8 +336,7 @@ mod tests {
         .await;
         assert!(result_text(&r).contains("[c1] general"), "{r}");
 
-        let args =
-            json!({ "name": "reply", "arguments": { "message": "done", "resolved_ids": ["c1"] } });
+        let args = json!({ "name": "reply", "arguments": { "message": "done", "resolved_ids": ["c1"] } });
         let r = call(&server, Some("a"), &args).await;
         assert_eq!(
             result_text(&r),
@@ -423,10 +407,7 @@ mod tests {
         );
         // without a document only the list
         let r = call(&server, None, &json!({ "name": "viewer_status" })).await;
-        assert_eq!(
-            result_text(&r),
-            format!("Open documents (2):\n- {a}\n- {b}")
-        );
+        assert_eq!(result_text(&r), format!("Open documents (2):\n- {a}\n- {b}"));
     }
 
     #[tokio::test]
@@ -538,11 +519,7 @@ mod tests {
         assert!(text.contains("GitHub Copilot CLI is now waiting"), "{text}");
         assert!(text.contains("Stop calling wait_for_feedback"), "{text}");
         let names = |doc: &crate::testkit::ExampleDoc| -> Vec<Option<String>> {
-            doc.channel()
-                .waiters()
-                .into_iter()
-                .map(|w| w.name)
-                .collect()
+            doc.channel().waiters().into_iter().map(|w| w.name).collect()
         };
         assert_eq!(names(&doc), [Some("GitHub Copilot CLI".to_owned())]);
         app.submit(X, vec![comment("c1")]);
@@ -574,10 +551,7 @@ mod tests {
         )
         .await;
         assert_eq!(r["isError"], true);
-        assert_eq!(
-            result_text(&r),
-            "pass the comment ids, e.g. {\"ids\": [\"c3\"]}"
-        );
+        assert_eq!(result_text(&r), "pass the comment ids, e.g. {\"ids\": [\"c3\"]}");
         let r = call(
             &server,
             Some("a"),
@@ -615,12 +589,7 @@ mod tests {
     #[tokio::test]
     async fn tool_errors_are_reported_in_result() {
         let (server, _) = server();
-        let r = call(
-            &server,
-            None,
-            &json!({ "name": "open_example", "arguments": {} }),
-        )
-        .await;
+        let r = call(&server, None, &json!({ "name": "open_example", "arguments": {} })).await;
         assert_eq!(r["isError"], true);
         let r = call(&server, None, &open("relative.txt")).await;
         assert!(result_text(&r).contains("absolute"));

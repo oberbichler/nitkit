@@ -33,6 +33,8 @@ All apps listen on `127.0.0.1` for MCP, so each needs its own default port.
 | codenotator          | 4749         | `CODENOTATOR_PORT`        |
 | drawionotator        | 4757         | `DRAWIONOTATOR_PORT`      |
 
+The tablet port of pdfnotator is not MCP: it listens on all interfaces and falls back to a free port if 4748 is taken.
+
 Known collision: pdfnotator's tablet port and slidenotator's MCP port are both 4748.
 
 ## Development

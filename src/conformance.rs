@@ -119,20 +119,14 @@ async fn viewer_results_match_the_schema() {
     for (name, arguments) in [
         ("open_example", json!({ "path": path })),
         ("viewer_status", json!({})),
-        (
-            "wait_for_feedback",
-            json!({ "path": path, "timeout_seconds": 0 }),
-        ),
+        ("wait_for_feedback", json!({ "path": path, "timeout_seconds": 0 })),
         ("get_comments", json!({ "path": path, "ids": ["c1"] })),
         ("get_comments", json!({ "path": path })),
         (
             "reply",
             json!({ "path": path, "message": "done", "resolved_ids": ["c1"] }),
         ),
-        (
-            "wait_for_feedback",
-            json!({ "path": path, "timeout_seconds": 0 }),
-        ),
+        ("wait_for_feedback", json!({ "path": path, "timeout_seconds": 0 })),
         ("get_comments", json!({ "path": "/nowhere/missing.txt" })),
     ] {
         let msg = request(

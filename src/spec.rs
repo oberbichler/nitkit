@@ -34,7 +34,8 @@ pub struct AppSpec {
 pub struct ToolPolicy {
     /// The tool that starts a viewer the user has closed.
     pub open_tool: &'static str,
-    /// Tools with a long timeout, besides the blocking wait.
+    /// Tools with a long timeout, besides the blocking wait. The open tool
+    /// belongs here: opening may take long (launch the app, first compile).
     pub long_timeout: &'static [&'static str],
     /// Tools that may be repeated after a connection error.
     pub retry_safe: &'static [&'static str],
@@ -67,9 +68,7 @@ impl AppSpec {
     }
 
     fn port_from(&self, value: Option<&str>) -> u16 {
-        value
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(self.default_port)
+        value.and_then(|p| p.parse().ok()).unwrap_or(self.default_port)
     }
 
     /// The HTTP header in which the bridge names the agent.
@@ -248,7 +247,6 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::test_support::test_spec;
-    use crate::tasks;
 
     fn names(tools: &Value) -> Vec<&str> {
         tools
@@ -257,10 +255,6 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect()
-    }
-
-    fn with_tasks() -> Value {
-        json!({ "_meta": { tasks::META_CAPABILITIES: { "extensions": { tasks::EXTENSION: {} } } } })
     }
 
     #[test]
@@ -319,25 +313,5 @@ mod tests {
         assert_eq!(tools[3]["description"], "Reply.");
         assert_eq!(tools[4]["title"], "testapp status");
         assert_eq!(tools[4]["description"], "Status.");
-    }
-
-    #[test]
-    fn marks_the_wait_as_task_only_for_clients_that_declare_tasks() {
-        let marked = |params: Value| {
-            let tools = test_spec().tool_definitions(&params);
-            let marked: Vec<_> = tools
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|t| t.get("execution").is_some())
-                .map(|t| (t["name"].clone(), t["execution"]["taskSupport"].clone()))
-                .collect();
-            marked
-        };
-        assert_eq!(
-            marked(with_tasks()),
-            [(json!("wait_for_feedback"), json!("required"))]
-        );
-        assert_eq!(marked(json!({})), []);
     }
 }

@@ -183,13 +183,8 @@ pub fn reply(spec: &AppSpec, req: &Request, result: RpcResult) -> Value {
     let result = result.map(|mut v| {
         if stateless && let Some(obj) = v.as_object_mut() {
             obj.entry("resultType").or_insert_with(|| "complete".into());
-            if let Some(meta) = obj
-                .entry("_meta")
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-            {
-                meta.entry(META_SERVER)
-                    .or_insert_with(|| spec.server_info());
+            if let Some(meta) = obj.entry("_meta").or_insert_with(|| json!({})).as_object_mut() {
+                meta.entry(META_SERVER).or_insert_with(|| spec.server_info());
             }
             let scope = match req.method.as_str() {
                 // the tool list depends on the client's capabilities (tasks)
@@ -224,8 +219,7 @@ mod tests {
     }
 
     fn request(method: &str, params: Value) -> Request {
-        Request::parse(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))
-            .unwrap()
+        Request::parse(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })).unwrap()
     }
 
     /// The error a request gets before it reaches any handler.
@@ -277,8 +271,7 @@ mod tests {
     #[test]
     fn notifications_and_responses_are_not_requests() {
         assert!(
-            Request::parse(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
-                .is_none()
+            Request::parse(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none()
         );
         assert!(Request::parse(&json!({ "jsonrpc": "2.0", "id": 1, "result": {} })).is_none());
     }
@@ -298,11 +291,7 @@ mod tests {
             assert_eq!(r["result"]["cacheScope"], scope, "{method}");
         }
         // older clients' results stay as they were
-        let r = reply(
-            test_spec(),
-            &request("tools/list", json!({})),
-            Ok(json!({})),
-        );
+        let r = reply(test_spec(), &request("tools/list", json!({})), Ok(json!({})));
         assert_eq!(r["result"], json!({}));
     }
 
@@ -324,10 +313,7 @@ mod tests {
         assert!(r.get("id").is_none(), "{r}");
 
         let mut no_caps = meta();
-        no_caps
-            .as_object_mut()
-            .unwrap()
-            .remove(tasks::META_CAPABILITIES);
+        no_caps.as_object_mut().unwrap().remove(tasks::META_CAPABILITIES);
         let r = rejection(
             json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": { "_meta": no_caps } }),
         )
@@ -339,15 +325,14 @@ mod tests {
             json!({}),
             json!({ "name": "nope", "_meta": meta() }),
         ] {
-            let r = rejection(
-                json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params }),
-            )
-            .unwrap();
+            let r = rejection(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params }))
+                .unwrap();
             assert_eq!(r["error"]["code"], code::INVALID_PARAMS, "{r}");
         }
         // known tools and older clients without _meta go on to the viewer
         for name in ["open_test", "viewer_status"] {
-            let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": name } });
+            let call =
+                json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": name } });
             assert!(rejection(call).is_none(), "{name}");
         }
     }
@@ -357,11 +342,7 @@ mod tests {
         let req = request("prompts/list", json!({ "_meta": meta() }));
         let r = reply(test_spec(), &req, Ok(json!({ "prompts": [] })));
         assert_eq!(r["result"]["_meta"][META_SERVER]["name"], "testapp");
-        let r = reply(
-            test_spec(),
-            &request("prompts/list", json!({})),
-            Ok(json!({})),
-        );
+        let r = reply(test_spec(), &request("prompts/list", json!({})), Ok(json!({})));
         assert!(r["result"].get("_meta").is_none());
     }
 }

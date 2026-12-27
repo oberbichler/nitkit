@@ -147,10 +147,7 @@ mod tests {
 
     #[test]
     fn text_is_a_content_block() {
-        assert_eq!(
-            text("hi"),
-            serde_json::json!({ "type": "text", "text": "hi" })
-        );
+        assert_eq!(text("hi"), serde_json::json!({ "type": "text", "text": "hi" }));
     }
 
     #[test]

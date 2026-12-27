@@ -210,9 +210,7 @@ impl ExampleApp {
     pub fn close(&self, path: &str) {
         let doc = {
             let mut docs = self.docs.lock().unwrap();
-            docs.iter()
-                .position(|d| d.path == path)
-                .map(|i| docs.remove(i))
+            docs.iter().position(|d| d.path == path).map(|i| docs.remove(i))
         };
         if let Some(doc) = doc {
             doc.channel.close();
@@ -241,10 +239,7 @@ impl ExampleApp {
     }
 
     fn open_example(&self, args: &Value) -> Result<Vec<Value>, String> {
-        let path = args
-            .get("path")
-            .and_then(Value::as_str)
-            .ok_or("missing 'path'")?;
+        let path = args.get("path").and_then(Value::as_str).ok_or("missing 'path'")?;
         let doc = self.open(path)?;
         Ok(vec![text(format!(
             "Opened {path} in example.\nNEXT: call wait_for_feedback with path \"{}\" now and keep looping \
@@ -280,10 +275,7 @@ impl App for ExampleApp {
         }
     }
 
-    fn reopen<'a>(
-        &'a self,
-        path: &'a str,
-    ) -> BoxFuture<'a, Result<Option<Arc<ExampleDoc>>, String>> {
+    fn reopen<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<Option<Arc<ExampleDoc>>, String>> {
         Box::pin(async move {
             let exists = |set: &Mutex<HashSet<String>>| set.lock().unwrap().contains(path);
             if !exists(&self.files) && !exists(&self.broken) {
@@ -363,7 +355,7 @@ pub static EXAMPLE_SPEC: AppSpec = AppSpec {
     policy: ToolPolicy {
         open_tool: "open_example",
         long_timeout: &["open_example"],
-        retry_safe: &["open_example", "get_comments", "viewer_status"],
+        retry_safe: &["wait_for_feedback", "get_comments", "viewer_status"],
     },
     texts: Texts {
         instructions: "example is a viewer next to you. When the user says \"open in example\", call \
