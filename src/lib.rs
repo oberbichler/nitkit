@@ -4,3 +4,10 @@
 //!
 //! The core is independent of the document type. Tauri is only pulled in by the
 //! `tauri` feature.
+
+pub mod protocol;
+pub mod spec;
+pub mod tasks;
+
+pub use protocol::RpcResult;
+pub use spec::{AppSpec, Texts, ToolPolicy};
