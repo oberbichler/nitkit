@@ -5,3 +5,21 @@ All notable changes to this project are documented here. The format is based on
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-27
+
+### Added
+
+- MCP server core up to protocol revision 2026-07-28: version negotiation, `server/discover`, tools, prompts, MCP
+  tasks for long waits, cancellation and agent names
+- Streamable HTTP endpoint on `/mcp` that only serves local clients, with a guard the apps use for their own routes
+- stdio bridge (`--mcp`) that answers static requests itself, starts the app on demand, leaves it closed after the
+  user closed it and answers for tasks lost with it
+- Standard tools `wait_for_feedback`, `reply`, `get_comments` and `viewer_status`
+- Review channel per document: queued comments, one listening agent at a time, nothing lost when a result does not
+  arrive
+- `AppSpec`, `App` and `Doc` as the interface of an app; events to the UI, with `tauri::AppHandle` behind the `tauri`
+  feature
+- Path helpers for agent-supplied paths, marker and lock files
+- Example app behind the `testkit` feature
+- Conformance tests against the official MCP 2026-07-28 JSON schema and benchmarks

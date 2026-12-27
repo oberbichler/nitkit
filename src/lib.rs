@@ -29,3 +29,8 @@ pub use http::{guard_layer, mcp_router};
 pub use protocol::RpcResult;
 pub use server::{McpServer, answer_static};
 pub use spec::{AppSpec, Texts, ToolPolicy};
+
+/// The examples of the README are compiled with the doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
