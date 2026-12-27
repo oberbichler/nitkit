@@ -12,7 +12,8 @@ All notable changes to this project are documented here. The format is based on
 
 - MCP server core up to protocol revision 2026-07-28: version negotiation, `server/discover`, tools, prompts, MCP
   tasks for long waits, cancellation and agent names
-- Streamable HTTP endpoint on `/mcp` that only serves local clients, with a guard the apps use for their own routes
+- Streamable HTTP endpoint on `/mcp` that only serves local clients; `mcp_router(server, app_routes)` guards the app's
+  own routes the same way, `guard_layer` is there for routes added outside of it
 - stdio bridge (`--mcp`) that answers static requests itself, starts the app on demand, leaves it closed after the
   user closed it and answers for tasks lost with it
 - Standard tools `wait_for_feedback`, `reply`, `get_comments` and `viewer_status`; a timed-out wait the app adds

@@ -840,7 +840,7 @@ mod tests {
         server: Arc<McpServer<ExampleApp>>,
     ) -> std::io::Result<()> {
         let mut shutdown = server.shutdown_signal();
-        axum::serve(listener, crate::http::mcp_router(server))
+        axum::serve(listener, crate::http::mcp_router(server, axum::Router::new()))
             .with_graceful_shutdown(async move {
                 let _ = shutdown.wait_for(|v| *v).await;
             })

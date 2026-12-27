@@ -3,22 +3,22 @@
 //! Only loopback clients are served. `Host` and `Origin` are validated to defend
 //! against DNS-rebinding attacks from web pages.
 //!
-//! [`mcp_router`] is guarded already. An app merges its own routes into it and
-//! guards them with [`guard_layer`]:
+//! [`mcp_router`] serves the app's own routes next to `/mcp`, guarded the
+//! same way:
 //!
 //! ```
 //! use axum::{Router, routing::get};
-//! use notator_core::{App, McpServer, guard_layer, mcp_router};
+//! use notator_core::{App, McpServer, mcp_router};
 //! use std::sync::Arc;
 //!
 //! fn router<A: App>(server: Arc<McpServer<A>>) -> Router {
 //!     let api = Router::new().route("/api/status", get(|| async { "ok" }));
-//!     mcp_router(server).merge(api.layer(guard_layer()))
+//!     mcp_router(server, api)
 //! }
 //! ```
 //!
-//! `Router::merge` does not extend the guard to the merged routes: without
-//! [`guard_layer`] they are open to web pages.
+//! Routes merged into the result afterwards are not guarded; layer them with
+//! [`guard_layer`].
 
 use std::sync::Arc;
 
@@ -40,8 +40,9 @@ use crate::server::McpServer;
 /// The layer of [`guard_layer`].
 pub type GuardLayer = FromFnLayer<fn(Request, Next) -> BoxFuture<'static, Response>, (), (Request,)>;
 
-/// The router serving `server` on `/mcp`, guarded by [`guard_layer`].
-pub fn mcp_router<A: App>(server: Arc<McpServer<A>>) -> Router {
+/// The router serving `server` on `/mcp` and the app's own `app_routes`
+/// (`Router::new()` for none), all guarded by [`guard_layer`].
+pub fn mcp_router<A: App>(server: Arc<McpServer<A>>, app_routes: Router) -> Router {
     Router::new()
         .route(
             "/mcp",
@@ -50,11 +51,13 @@ pub fn mcp_router<A: App>(server: Arc<McpServer<A>>) -> Router {
                 .get(|| async { StatusCode::METHOD_NOT_ALLOWED })
                 .delete(|| async { StatusCode::OK }),
         )
-        .layer(guard_layer())
         .with_state(server)
+        .merge(app_routes)
+        .layer(guard_layer())
 }
 
-/// Middleware that only lets local clients through, also for the app's routes.
+/// Middleware that only lets local clients through. [`mcp_router`] applies it
+/// to everything it serves; use it for routes added outside of it.
 pub fn guard_layer() -> GuardLayer {
     middleware::from_fn(guard)
 }
@@ -273,7 +276,7 @@ mod tests {
     use crate::testkit::{EXAMPLE_SPEC, ExampleApp, ExampleDoc};
 
     fn router() -> Router {
-        mcp_router(McpServer::new(ExampleApp::new()))
+        mcp_router(McpServer::new(ExampleApp::new()), Router::new())
     }
 
     async fn send(app: &Router, req: axum::http::Request<Body>) -> (StatusCode, HeaderMap, Value) {
@@ -322,9 +325,9 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_foreign_host_and_origin() {
-        // the way an app adds its own routes: guarded like `/mcp`
+        // the app's own routes are guarded like `/mcp`
         let api = Router::new().route("/api/status", get(|| async { "ok" }));
-        let app = router().merge(api.layer(guard_layer()));
+        let app = mcp_router(McpServer::new(ExampleApp::new()), api);
 
         for uri in ["/api/status", "/mcp"] {
             let mut req = local("GET", uri);
@@ -390,7 +393,7 @@ mod tests {
     #[tokio::test]
     async fn agents_are_named_from_initialize_and_meta() {
         let server = McpServer::new(ExampleApp::new());
-        let app = mcp_router(server.clone());
+        let app = mcp_router(server.clone(), Router::new());
         let init = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": { "clientInfo": { "name": "codex", "version": "1" } } });
         let (_, headers, _) = send(&app, rpc(&init)).await;
@@ -547,7 +550,7 @@ mod tests {
     #[tokio::test]
     async fn bridges_of_older_versions_are_still_recognised() {
         let server = McpServer::new(Arc::new(Renamed(ExampleApp::new())));
-        let app = mcp_router(server.clone());
+        let app = mcp_router(server.clone(), Router::new());
         let list = stateless(json!(1), "tools/list", json!({}));
 
         let headers = [("x-pdfnotator-agent", "opencode"), ("mcp-session-id", "bridge-1")];

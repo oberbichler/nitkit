@@ -91,7 +91,7 @@ fn b1_bridge_http_roundtrip() {
     };
     rt.spawn({
         let server = server.clone();
-        async move { axum::serve(counting, crate::http::mcp_router(server)).await }
+        async move { axum::serve(counting, crate::http::mcp_router(server, axum::Router::new())).await }
     });
 
     let bridge = Bridge::new(&EXAMPLE_SPEC, port);
@@ -162,7 +162,7 @@ fn b2_wait_delivery_and_progress_latency() {
     let server = McpServer::new(app.clone());
     rt.spawn({
         let server = server.clone();
-        async move { axum::serve(listener, crate::http::mcp_router(server)).await }
+        async move { axum::serve(listener, crate::http::mcp_router(server, axum::Router::new())).await }
     });
     let bridge = Bridge::new(&EXAMPLE_SPEC, port);
 

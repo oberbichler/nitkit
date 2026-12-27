@@ -165,13 +165,14 @@ async fn main() -> std::io::Result<()> {
     let file = Arc::new(File { path: "/tmp/a.txt".into(), channel });
     let server = McpServer::new(Arc::new(Viewer { file }));
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    axum::serve(listener, mcp_router(server)).await
+    // the app's own routes (`/api/…`) go into the second argument and are guarded like `/mcp`
+    axum::serve(listener, mcp_router(server, axum::Router::new())).await
 }
 ```
 
 When the app exits, it calls `McpServer::shutdown`. If the user closed it, it first writes
-`paths::closed_marker`, so that waiting agents do not start it again. Routes of the app's own are merged into
-`mcp_router` and guarded with `guard_layer` (see the [`http`](src/http.rs) module).
+`paths::closed_marker`, so that waiting agents do not start it again. `mcp_router` serves the app's own routes next to
+`/mcp` and only lets local clients reach them (see the [`http`](src/http.rs) module).
 
 ## Ports
 
