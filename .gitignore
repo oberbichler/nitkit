@@ -1,0 +1,4 @@
+/target
+# a library: the apps lock the versions
+Cargo.lock
+.DS_Store
