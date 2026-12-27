@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 
 use crate::{RpcResult, tasks};
 
+/// The standard tool that blocks until the user comments.
+pub const WAIT_TOOL: &str = "wait_for_feedback";
+
 /// An app built on the core.
 #[derive(Debug, Clone, Copy)]
 pub struct AppSpec {
@@ -90,7 +93,7 @@ impl AppSpec {
     pub fn tool_definitions(&self, params: &Value) -> Value {
         let mut tools = self.all_tools();
         if tasks::declared(params)
-            && let Some(wait) = tools.iter_mut().find(|t| t["name"] == "wait_for_feedback")
+            && let Some(wait) = tools.iter_mut().find(|t| t["name"] == WAIT_TOOL)
         {
             wait["execution"] = json!({ "taskSupport": "required" });
         }
@@ -104,7 +107,9 @@ impl AppSpec {
     }
 
     fn all_tools(&self) -> Vec<Value> {
-        let mut tools = match (self.app_tools)() {
+        let app_tools = (self.app_tools)();
+        debug_assert!(app_tools.is_array(), "app_tools must return an array");
+        let mut tools = match app_tools {
             Value::Array(tools) => tools,
             _ => Vec::new(),
         };
@@ -118,7 +123,7 @@ impl AppSpec {
         let path_param = format!("Document path, as returned by {}", self.policy.open_tool);
         [
             json!({
-                "name": "wait_for_feedback",
+                "name": WAIT_TOOL,
                 "title": format!("Wait for {name} feedback"),
                 "description": texts.wait_description,
                 "inputSchema": {

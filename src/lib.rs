@@ -10,10 +10,15 @@ pub mod events;
 pub mod paths;
 pub mod protocol;
 pub mod review;
+pub mod server;
 pub mod spec;
 pub mod tasks;
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;
 pub mod text;
+pub mod tools;
 
-pub use app::Comment;
+pub use app::{App, CallCtx, Comment, Doc, ReplyNotes};
 pub use protocol::RpcResult;
+pub use server::{McpServer, answer_static};
 pub use spec::{AppSpec, Texts, ToolPolicy};
