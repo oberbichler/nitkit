@@ -7,6 +7,8 @@
 
 pub mod app;
 pub mod bridge;
+#[cfg(test)]
+mod conformance;
 pub mod events;
 pub mod http;
 pub mod paths;
