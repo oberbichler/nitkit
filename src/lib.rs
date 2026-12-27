@@ -7,10 +7,12 @@
 
 pub mod app;
 pub mod events;
+pub mod paths;
 pub mod protocol;
 pub mod review;
 pub mod spec;
 pub mod tasks;
+pub mod text;
 
 pub use app::Comment;
 pub use protocol::RpcResult;
