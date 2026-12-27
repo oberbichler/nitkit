@@ -606,11 +606,12 @@ impl Bridge {
             .header(crate::http::SESSION_HEADER, &self.client_id)
             .header(self.spec.agent_header(), &agent)
             .send(body)
-            .map_err(|e| match &e {
-                ureq::Error::Io(io) if io.kind() == std::io::ErrorKind::ConnectionRefused => {
+            .map_err(|e| {
+                if never_connected(&e) {
                     PostError::Unreachable(e.to_string())
+                } else {
+                    PostError::Other(e.to_string())
                 }
-                _ => PostError::Other(e.to_string()),
             })
     }
 
@@ -714,6 +715,17 @@ enum PostError {
     Unreachable(String),
     /// Connected and failed mid-call, timed out, or returned a non-200 response.
     Other(String),
+}
+
+/// The request never reached a viewer: nothing listened on the port. Windows
+/// does not refuse a closed loopback port at once but retries for about two
+/// seconds, so there the connect timeout fires first.
+fn never_connected(e: &ureq::Error) -> bool {
+    match e {
+        ureq::Error::Io(io) => io.kind() == std::io::ErrorKind::ConnectionRefused,
+        ureq::Error::Timeout(ureq::Timeout::Connect) => true,
+        _ => false,
+    }
 }
 
 impl PostError {
@@ -991,6 +1003,21 @@ mod tests {
         assert_eq!(replies.len(), 2, "notifications get no reply");
         assert_eq!(replies[0]["id"], 1);
         assert!(replies[1]["result"]["tools"].is_array());
+    }
+
+    #[test]
+    fn a_connect_timeout_counts_as_no_viewer() {
+        use std::io::{Error, ErrorKind};
+        assert!(never_connected(&ureq::Error::Io(Error::from(
+            ErrorKind::ConnectionRefused
+        ))));
+        assert!(never_connected(&ureq::Error::Timeout(ureq::Timeout::Connect)));
+        assert!(!never_connected(&ureq::Error::Timeout(
+            ureq::Timeout::RecvResponse
+        )));
+        assert!(!never_connected(&ureq::Error::Io(Error::from(
+            ErrorKind::ConnectionReset
+        ))));
     }
 
     #[test]

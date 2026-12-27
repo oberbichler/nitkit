@@ -27,3 +27,7 @@ All notable changes to this project are documented here. The format is based on
 - Example app and `testkit::assert_conformance` (checks results against the official MCP 2026-07-28 JSON schema)
   behind the `testkit` feature
 - Conformance tests against that schema, benchmarks and a CI job for the minimum supported Rust version (1.92)
+
+### Fixed
+
+- On Windows the open tool starts the viewer again: a closed port there ends in a connect timeout instead of a refusal, which the bridge took for a busy viewer.
