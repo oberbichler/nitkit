@@ -1,4 +1,4 @@
-# notator-core – gemeinsamer Kern für die Notator-Programme
+# nitkit – gemeinsamer Kern für die Notator-Programme
 
 Stand: 2026-12-27
 
@@ -23,7 +23,7 @@ entsteht aus pdfnotator und ist damit mindestens so gut wie pdfnotator heute.
 
 ## Ziele
 
-- Ein Rust-Crate `notator-core` enthält alles, was mit MCP und der Agent-Schleife
+- Ein Rust-Crate `nitkit` enthält alles, was mit MCP und der Agent-Schleife
   zu tun hat und nicht vom Dokumenttyp abhängt (Liste unten).
 - Ein MCP-Fix oder eine neue Protokollversion ist eine Änderung im Kern plus eine
   Versionsanhebung pro Programm – kein Nachbauen.
@@ -65,7 +65,7 @@ entsteht aus pdfnotator und ist damit mindestens so gut wie pdfnotator heute.
   pdfnotator), Tests auf macOS, Windows, Linux.
 - Gemeinsame Abhängigkeiten in den Versionen, die die Apps schon nutzen: axum
   0.8, tokio 1, ureq 3, serde_json 1, uuid. Tauri nur hinter einem Feature.
-- Öffentliches GitHub-Repo `oberbichler/notator-core` (pdfnotator und
+- Öffentliches GitHub-Repo `oberbichler/nitkit` (pdfnotator und
   drawionotator sind öffentlich; Git-Abhängigkeiten aus einem privaten Repo
   bräuchten Tokens in jeder CI). Lizenz wie pdfnotator (ISC).
 - Arbeitsweise wie in pdfnotator: Branch + PR, Squash-Merge, signierte Commits
@@ -74,7 +74,7 @@ entsteht aus pdfnotator und ist damit mindestens so gut wie pdfnotator heute.
 
 ## Ansätze (betrachtet)
 
-- **A – eigenes Repo `notator-core`, eingebunden per Git-Tag (gewählt).**
+- **A – eigenes Repo `nitkit`, eingebunden per Git-Tag (gewählt).**
   Programme bleiben getrennt; ein Fix = Kern-PR + Tag + Versions-PR je Programm
   (automatisierbar mit Dependabot/Renovate). Passt zur bestehenden Arbeitsweise.
 - B – Monorepo mit allen Programmen: ein PR fixt alles, aber großer Umbau
@@ -167,7 +167,7 @@ nicht sichtbar.
 
 ## Versionierung und Verteilung
 
-- Kern nach SemVer, Tags `v0.x.y`; Apps binden `notator-core = { git = "…",
+- Kern nach SemVer, Tags `v0.x.y`; Apps binden `nitkit = { git = "…",
   tag = "v0.x.y" }`. Bis die zweite App migriert ist, darf sich die
   Schnittstelle frei ändern (0.x).
 - Änderungen am Kern brauchen einen Changelog-Eintrag, der sagt, ob Apps etwas

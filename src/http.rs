@@ -8,7 +8,7 @@
 //!
 //! ```
 //! use axum::{Router, routing::get};
-//! use notator_core::{App, McpServer, mcp_router};
+//! use nitkit::{App, McpServer, mcp_router};
 //! use std::sync::Arc;
 //!
 //! fn router<A: App>(server: Arc<McpServer<A>>) -> Router {

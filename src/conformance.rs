@@ -162,7 +162,7 @@ async fn viewer_results_match_the_schema() {
 fn bridge_results_match_the_schema() {
     // a name of its own, so the marker file cannot collide with other tests
     let spec: &'static AppSpec = Box::leak(Box::new(AppSpec {
-        name: "notator-core-test-conformance",
+        name: "nitkit-test-conformance",
         ..EXAMPLE_SPEC
     }));
     let port = std::net::TcpListener::bind("127.0.0.1:0")

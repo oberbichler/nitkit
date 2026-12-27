@@ -1,4 +1,4 @@
-# notator-core
+# nitkit
 
 Shared core of the notator apps – Tauri apps in which a human annotates a document and an AI agent waits for the
 comments via MCP, changes the document and replies. It holds everything about MCP and that agent loop which does not
@@ -16,14 +16,14 @@ See [docs/design.md](docs/design.md) (German) for the design.
 
 ```toml
 [dependencies]
-notator-core = { git = "https://github.com/oberbichler/notator-core", tag = "v0.1.0", features = ["tauri"] }
+nitkit = { git = "https://github.com/oberbichler/nitkit", tag = "v0.1.0", features = ["tauri"] }
 # used by the example below
 axum = "0.8"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 
 [dev-dependencies]
-notator-core = { git = "https://github.com/oberbichler/notator-core", tag = "v0.1.0", features = ["testkit"] }
+nitkit = { git = "https://github.com/oberbichler/nitkit", tag = "v0.1.0", features = ["testkit"] }
 ```
 
 The repository and the tag are not published yet. Until then, use a path dependency on a local checkout.
@@ -41,11 +41,11 @@ and its own tools) and `Doc` (one document with its review channel). The core do
 ```rust,no_run
 use std::sync::Arc;
 
-use notator_core::events::Emitter;
-use notator_core::protocol::code;
-use notator_core::review::Channel;
-use notator_core::text::text;
-use notator_core::{
+use nitkit::events::Emitter;
+use nitkit::protocol::code;
+use nitkit::review::Channel;
+use nitkit::text::text;
+use nitkit::{
     App, AppSpec, BoxFuture, CallCtx, Comment, Doc, McpServer, RpcResult, Texts, ToolPolicy, mcp_router,
 };
 use serde_json::{Value, json};
@@ -159,12 +159,12 @@ impl App for Viewer {
 async fn main() -> std::io::Result<()> {
     // `mynotator --mcp`: the stdio server agents start
     if std::env::args().any(|a| a == "--mcp") {
-        notator_core::bridge::run(&SPEC);
+        nitkit::bridge::run(&SPEC);
         return Ok(());
     }
     let port = SPEC.port();
     // closed by the user before: agents may start the app again now
-    let _ = std::fs::remove_file(notator_core::paths::closed_marker(SPEC.name, port));
+    let _ = std::fs::remove_file(nitkit::paths::closed_marker(SPEC.name, port));
     let emitter = Arc::new(Emitter::default()); // connect the UI with `emitter.set(…)`
     let channel = Channel::new(1, emitter, Arc::new(|| {}));
     let file = Arc::new(File { path: "/tmp/a.txt".into(), channel });

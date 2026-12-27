@@ -1,5 +1,5 @@
 [package]
-name = "notator-core"
+name = "nitkit"
 version = "0.1.0"
 description = "Shared MCP and agent loop core of the notator apps"
 authors = ["Thomas Oberbichler"]

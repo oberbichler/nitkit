@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn a_viewer_closed_by_the_user_is_not_restarted_for_waiting_agents() {
-        let spec = spec_named("notator-core-test-closed");
+        let spec = spec_named("nitkit-test-closed");
         let port = free_port();
         let marker = paths::closed_marker(spec.name, port);
         std::fs::write(&marker, b"").unwrap();
@@ -1013,7 +1013,7 @@ mod tests {
             });
             let text = r["result"]["content"][0]["text"].as_str().unwrap_or_default();
             assert!(
-                text.contains("The user closed /x/a.typ in notator-core-test-closed"),
+                text.contains("The user closed /x/a.typ in nitkit-test-closed"),
                 "{tool}: {r}"
             );
             assert!(text.contains("call open_example again"), "{tool}: {r}");
@@ -1310,7 +1310,7 @@ mod tests {
 
     #[test]
     fn concurrent_launches_only_spawn_viewer_once() {
-        let spec = spec_named("notator-core-test-launch");
+        let spec = spec_named("nitkit-test-launch");
         let port = free_port();
         let _ = std::fs::remove_file(paths::launch_lock(spec.name, port));
 
