@@ -52,18 +52,35 @@ pub fn comment(id: &str) -> ExampleComment {
     ExampleComment::new(id, "general")
 }
 
+/// How [`ExampleDoc`] renders comments for `wait_for_feedback`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Rendering {
+    #[default]
+    Normal,
+    /// Panic when there are comments.
+    Panic,
+    /// Take this long when there are comments.
+    Slow(std::time::Duration),
+}
+
 /// An open document of the example app.
 #[derive(Debug)]
 pub struct ExampleDoc {
     pub id: u64,
     path: String,
     channel: Channel<ExampleComment>,
+    rendering: Mutex<Rendering>,
     reply_notes: Mutex<ReplyNotes>,
     /// The `by_user` flags of the [`Doc::shutdown`] calls so far.
     shutdowns: Mutex<Vec<bool>>,
 }
 
 impl ExampleDoc {
+    /// How the next comments are rendered.
+    pub fn set_rendering(&self, rendering: Rendering) {
+        *self.rendering.lock().unwrap() = rendering;
+    }
+
     /// What the next `reply` adds to its result.
     pub fn set_reply_notes(&self, notes: ReplyNotes) {
         *self.reply_notes.lock().unwrap() = notes;
@@ -88,14 +105,17 @@ impl Doc for ExampleDoc {
     }
 
     fn feedback_content(&self, items: &[ExampleComment]) -> Vec<Value> {
-        let path = &self.path;
+        // nothing to add to a timeout: the core tells the agent to keep waiting
         if items.is_empty() {
-            return vec![text(format!(
-                "No feedback yet. Keep waiting: call wait_for_feedback again with path \"{path}\" \
-                 immediately without sending a chat message. Do not end your turn until the user says \
-                 they are done or closes the document."
-            ))];
+            return Vec::new();
         }
+        let rendering = *self.rendering.lock().unwrap();
+        match rendering {
+            Rendering::Normal => {}
+            Rendering::Panic => panic!("rendering failed"),
+            Rendering::Slow(duration) => std::thread::sleep(duration),
+        }
+        let path = &self.path;
         let mut out = vec![text(format!("{} comment(s) on {path}:", items.len()))];
         let mut cut = false;
         for item in items {
@@ -192,6 +212,7 @@ impl ExampleApp {
             id,
             path: path.to_owned(),
             channel: Channel::new(id, self.emitter.clone(), Arc::new(|| {})),
+            rendering: Mutex::default(),
             reply_notes: Mutex::default(),
             shutdowns: Mutex::default(),
         });

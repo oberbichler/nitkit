@@ -19,7 +19,7 @@ use crate::review::{WaitEnd, Waiter};
 use crate::server::McpServer;
 use crate::spec::WAIT_TOOL;
 use crate::tasks::{self, Requeue};
-use crate::text::{closed_note, quit_note, text};
+use crate::text::{closed_note, keep_waiting_note, quit_note, text};
 
 /// Below the ~60 s after which MCP clients commonly abort a tool call: an
 /// aborted wait surfaces as an error, and agents then often stop the loop.
@@ -100,11 +100,14 @@ pub(crate) async fn call_delivering<A: App>(
                     client: client.map(str::to_owned),
                     name: server.agent_name(client),
                 };
-                let (content, items) = wait_for_feedback(app.spec(), &doc, &args, cancel, waiter).await;
-                if !items.is_empty() {
-                    delivery = Some(Box::new(move || doc.channel().requeue(items)) as Requeue);
-                }
-                Ok(content)
+                wait_for_feedback(app.spec(), &doc, &args, cancel, waiter)
+                    .await
+                    .map(|(content, items)| {
+                        if !items.is_empty() {
+                            delivery = Some(Box::new(move || doc.channel().requeue(items)) as Requeue);
+                        }
+                        content
+                    })
             }
             Err(e) => Err(e),
         },
@@ -153,20 +156,22 @@ async fn resolve_or_reopen<A: App>(app: &A, path: Option<&str>) -> Result<Arc<A:
 }
 
 /// Wait for comments. Returns the result content and the comments in it.
+/// Comments that do not make it into a result (rendering them panics, or the
+/// call is dropped meanwhile) are queued again.
 async fn wait_for_feedback<D: Doc>(
     spec: &AppSpec,
     doc: &Arc<D>,
     args: &Value,
     cancel: &Notify,
     waiter: Waiter,
-) -> (Vec<Value>, Vec<D::Comment>) {
+) -> Result<(Vec<Value>, Vec<D::Comment>), String> {
     let timeout = args
         .get("timeout_seconds")
         .and_then(Value::as_u64)
         .map_or(DEFAULT_WAIT, Duration::from_secs)
         .min(MAX_WAIT);
     let path = doc.display_path();
-    let only = |note: String| (vec![text(note)], Vec::new());
+    let only = |note: String| Ok((vec![text(note)], Vec::new()));
     let mut items = match doc.channel().wait_as(timeout, cancel, waiter).await {
         Ok(items) => items,
         Err(WaitEnd::Quit) => return only(quit_note(spec, &path)),
@@ -186,13 +191,52 @@ async fn wait_for_feedback<D: Doc>(
         Err(WaitEnd::TimedOut) => Vec::new(),
     };
     doc.prepare(&mut items);
-    let content = {
-        let (doc, items) = (Arc::clone(doc), items.clone());
-        tokio::task::spawn_blocking(move || doc.feedback_content(&items))
-            .await
-            .unwrap_or_default()
+    let undelivered = Undelivered {
+        doc: Arc::clone(doc),
+        items,
     };
-    (content, items)
+    let rendered = {
+        let (doc, items) = (Arc::clone(doc), undelivered.items.clone());
+        tokio::task::spawn_blocking(move || doc.feedback_content(&items)).await
+    };
+    let mut content = match rendered {
+        Ok(content) => content,
+        // dropping `undelivered` queues the comments again
+        Err(e) if !undelivered.items.is_empty() => {
+            eprintln!("{}: rendering the comments on {path} failed: {e}", spec.name);
+            return Err(format!(
+                "Could not show the comments; they stay queued. Call wait_for_feedback again with path \"{path}\"."
+            ));
+        }
+        Err(_) => Vec::new(),
+    };
+    let items = undelivered.into_result();
+    if items.is_empty() && content.is_empty() {
+        content.push(text(keep_waiting_note(spec, &path)));
+    }
+    Ok((content, items))
+}
+
+/// Comments taken from the channel that are not in a result yet: queued again
+/// when dropped.
+struct Undelivered<D: Doc> {
+    doc: Arc<D>,
+    items: Vec<D::Comment>,
+}
+
+impl<D: Doc> Undelivered<D> {
+    /// The comments are in the result now.
+    fn into_result(mut self) -> Vec<D::Comment> {
+        std::mem::take(&mut self.items)
+    }
+}
+
+impl<D: Doc> Drop for Undelivered<D> {
+    fn drop(&mut self) {
+        if !self.items.is_empty() {
+            self.doc.channel().requeue(std::mem::take(&mut self.items));
+        }
+    }
 }
 
 async fn reply<D: Doc>(doc: &D, args: &Value) -> Vec<Value> {
@@ -261,7 +305,7 @@ fn viewer_status<A: App>(app: &A, path: Option<&str>) -> Vec<Value> {
 mod tests {
     use super::*;
     use crate::events::{RecordingSink, name};
-    use crate::testkit::{ExampleApp, ExampleComment, comment};
+    use crate::testkit::{EXAMPLE_SPEC, ExampleApp, ExampleComment, Rendering, comment};
 
     const X: &str = "/docs/x.txt";
 
@@ -456,6 +500,50 @@ mod tests {
         let r = call(&server, None, &wait("/docs/broken.txt")).await;
         assert_eq!(r["isError"], true);
         assert_eq!(result_text(&r), "cannot open /docs/broken.txt: broken file");
+    }
+
+    #[tokio::test]
+    async fn a_timeout_without_content_tells_the_agent_to_keep_waiting() {
+        let (server, _) = server();
+        call(&server, Some("a"), &open(X)).await;
+        let wait = json!({ "name": "wait_for_feedback", "arguments": { "path": X, "timeout_seconds": 0 } });
+        let r = call(&server, Some("a"), &wait).await;
+        assert_eq!(r["isError"], false, "{r}");
+        assert_eq!(result_text(&r), keep_waiting_note(&EXAMPLE_SPEC, X));
+    }
+
+    #[tokio::test]
+    async fn comments_stay_queued_when_rendering_them_fails() {
+        let (server, app) = server();
+        let doc = app.open(X).unwrap();
+        doc.set_rendering(Rendering::Panic);
+        app.submit(X, vec![comment("c1")]);
+        let wait = json!({ "name": "wait_for_feedback", "arguments": { "path": X, "timeout_seconds": 0 } });
+        let r = call(&server, Some("a"), &wait).await;
+        assert_eq!(r["isError"], true, "{r}");
+        assert!(result_text(&r).contains("Call wait_for_feedback again"), "{r}");
+        assert_eq!(doc.channel().pending(), 1);
+
+        doc.set_rendering(Rendering::Normal);
+        let r = call(&server, Some("a"), &wait).await;
+        assert!(result_text(&r).contains("[c1]"), "{r}");
+    }
+
+    #[tokio::test]
+    async fn comments_stay_queued_when_the_call_is_dropped() {
+        let (server, app) = server();
+        let doc = app.open(X).unwrap();
+        doc.set_rendering(Rendering::Slow(Duration::from_millis(500)));
+        app.submit(X, vec![comment("c1")]);
+        let wait = json!({ "name": "wait_for_feedback", "arguments": { "path": X, "timeout_seconds": 0 } });
+        // the HTTP request goes away while the comments are rendered
+        let dropped = tokio::time::timeout(Duration::from_millis(50), call(&server, Some("a"), &wait)).await;
+        assert!(dropped.is_err());
+        assert_eq!(doc.channel().pending(), 1);
+
+        doc.set_rendering(Rendering::Normal);
+        let r = call(&server, Some("a"), &wait).await;
+        assert!(result_text(&r).contains("[c1]"), "{r}");
     }
 
     #[tokio::test]

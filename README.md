@@ -102,6 +102,7 @@ impl Doc for File {
         self.path.clone()
     }
 
+    // no notes: the wait timed out, and the core tells the agent to keep waiting
     fn feedback_content(&self, notes: &[Note]) -> Vec<Value> {
         notes.iter().map(|n| text(format!("[{}] {}", n.id, n.body))).collect()
     }

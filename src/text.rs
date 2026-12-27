@@ -20,6 +20,18 @@ pub fn quit_note(spec: &AppSpec, path: &str) -> String {
     )
 }
 
+/// Result of a wait that timed out without comments, for apps whose
+/// [`Doc::feedback_content`](crate::Doc::feedback_content) adds nothing to it.
+#[must_use]
+pub fn keep_waiting_note(spec: &AppSpec, path: &str) -> String {
+    let name = spec.name;
+    format!(
+        "No feedback in {name} yet. Keep waiting: call wait_for_feedback again with path \"{path}\" immediately \
+         without sending a chat message. Do not end your turn until the user says they are done or closes the \
+         document."
+    )
+}
+
 /// Result of a wait that ended because the user closed the document or the app.
 #[must_use]
 pub fn closed_note(spec: &AppSpec, path: &str) -> String {
@@ -132,6 +144,14 @@ mod tests {
         assert_eq!(
             closed_note(&pdfnotator(), "/d/a.typ"),
             "The user closed /d/a.typ in pdfnotator. The review is finished — stop calling wait_for_feedback. If the user asks to continue later, call open_pdf again."
+        );
+    }
+
+    #[test]
+    fn keep_waiting_follows_pdfnotators_timeout_wording() {
+        assert_eq!(
+            keep_waiting_note(test_spec(), "/d/a"),
+            "No feedback in testapp yet. Keep waiting: call wait_for_feedback again with path \"/d/a\" immediately without sending a chat message. Do not end your turn until the user says they are done or closes the document."
         );
     }
 

@@ -43,7 +43,9 @@ pub trait Doc: Send + Sync + 'static {
     fn prepare(&self, _items: &mut [Self::Comment]) {}
 
     /// Result content of `wait_for_feedback`; no comments means the wait timed
-    /// out. May block (runs in `spawn_blocking`).
+    /// out. Empty content for a timeout gets
+    /// [`keep_waiting_note`](crate::text::keep_waiting_note). May block (runs
+    /// in `spawn_blocking`); if it panics, the comments stay queued.
     fn feedback_content(&self, items: &[Self::Comment]) -> Vec<Value>;
 
     /// Result content of `get_comments`. May block (runs in `spawn_blocking`).
