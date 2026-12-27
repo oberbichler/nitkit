@@ -290,6 +290,14 @@ impl Tasks {
         run(requeue);
     }
 
+    /// Whether the task completed (without fetching its result, unlike [`Self::get`]).
+    #[cfg(test)]
+    pub(crate) fn is_completed(&self, id: &str) -> bool {
+        let map = self.map.lock().unwrap();
+        map.get(id)
+            .is_some_and(|e| matches!(e.state, State::Completed(_)))
+    }
+
     /// Whether a non-expired task with this id exists (for `tasks/update`).
     pub fn contains(&self, id: &str) -> bool {
         let now = SystemTime::now();

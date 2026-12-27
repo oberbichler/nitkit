@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 
-use crate::app::{App, CallCtx, Comment, Doc, ReplyNotes};
+use crate::app::{App, CallCtx, Comment, Doc, ReplyNotes, shutdown_channel};
 use crate::events::{Emitter, EventSink};
 use crate::protocol::code;
 use crate::review::Channel;
@@ -59,12 +59,20 @@ pub struct ExampleDoc {
     path: String,
     channel: Channel<ExampleComment>,
     reply_notes: Mutex<ReplyNotes>,
+    /// The `by_user` flags of the [`Doc::shutdown`] calls so far.
+    shutdowns: Mutex<Vec<bool>>,
 }
 
 impl ExampleDoc {
     /// What the next `reply` adds to its result.
     pub fn set_reply_notes(&self, notes: ReplyNotes) {
         *self.reply_notes.lock().unwrap() = notes;
+    }
+
+    /// The `by_user` flags of the [`Doc::shutdown`] calls so far.
+    #[must_use]
+    pub fn shutdowns(&self) -> Vec<bool> {
+        self.shutdowns.lock().unwrap().clone()
     }
 }
 
@@ -111,6 +119,11 @@ impl Doc for ExampleDoc {
     fn after_reply(&self) -> BoxFuture<'_, ReplyNotes> {
         let notes = self.reply_notes.lock().unwrap().clone();
         Box::pin(async move { notes })
+    }
+
+    fn shutdown(&self, by_user: bool) {
+        self.shutdowns.lock().unwrap().push(by_user);
+        shutdown_channel(self, by_user);
     }
 
     fn status_text(&self) -> String {
@@ -180,6 +193,7 @@ impl ExampleApp {
             path: path.to_owned(),
             channel: Channel::new(id, self.emitter.clone(), Arc::new(|| {})),
             reply_notes: Mutex::default(),
+            shutdowns: Mutex::default(),
         });
         docs.push(doc.clone());
         Ok(doc)

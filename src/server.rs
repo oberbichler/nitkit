@@ -248,16 +248,12 @@ impl<A: App> McpServer<A> {
         true
     }
 
-    /// Stop before exit. Closed by the user, waiting agents learn that the
-    /// review is over; otherwise (update, signal) they wait again, which
-    /// restarts the app. The app stops its own background work itself.
+    /// Stop before exit: calls [`Doc::shutdown`] for every document. Closed by
+    /// the user, waiting agents learn that the review is over; otherwise
+    /// (update, signal) they wait again, which restarts the app.
     pub fn shutdown(&self, by_user: bool) {
         for doc in self.app.documents() {
-            if by_user {
-                doc.channel().close();
-            } else {
-                doc.channel().quit();
-            }
+            doc.shutdown(by_user);
         }
         // `send_replace`: also when nobody subscribed yet
         self.shutdown.send_replace(true);
@@ -688,14 +684,15 @@ mod tests {
             .to_owned();
         wait_until(|| doc.channel().listeners() > 0).await;
         app.submit(A, vec![comment("c1")]);
-        wait_until(|| doc.channel().listeners() == 0).await;
-        // the task completed with c1, but the client gives up without fetching it
+        // the task completed with c1 (checked without fetching the result) …
+        wait_until(|| s.tasks.is_completed(&id)).await;
+        assert_eq!(doc.channel().pending(), 0);
+        // … but the client gives up without fetching it
         let cancel = rpc("tasks/cancel", json!({ "taskId": id, "_meta": meta(true) })).await;
         // acknowledged although the task already finished (eventually consistent)
         assert_eq!(cancel["result"]["resultType"], "complete", "{cancel}");
-        // the result is built off the runtime (`spawn_blocking`): its comments
-        // come back once the task notices it was cancelled
-        wait_until(|| doc.channel().pending() > 0).await;
+        // and its comments are back in the queue right away
+        assert_eq!(doc.channel().pending(), 1);
         let plain = json!({ "name": "wait_for_feedback", "arguments": { "timeout_seconds": 0 } });
         let next = rpc("tools/call", plain).await;
         assert!(text_of(&next).contains("[c1]"), "{next}");
@@ -783,6 +780,19 @@ mod tests {
         wait_until(|| doc.channel().waits_started() >= 2).await;
         app.submit(A, vec![comment("c1")]);
         assert!(text_of(&fresh.await.unwrap().unwrap()).contains("[c1]"));
+    }
+
+    #[test]
+    fn shutdown_reaches_every_document_with_the_flag() {
+        for by_user in [false, true] {
+            let (s, app) = server_with(&[A, "/docs/b.txt"]);
+            s.shutdown(by_user);
+            for doc in app.documents() {
+                assert_eq!(doc.shutdowns(), [by_user]);
+                assert!(doc.channel().is_closed());
+            }
+            assert!(*s.shutdown_signal().borrow());
+        }
     }
 
     #[test]

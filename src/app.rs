@@ -56,8 +56,26 @@ pub trait Doc: Send + Sync + 'static {
         Box::pin(async { ReplyNotes::default() })
     }
 
+    /// The app exits (see [`crate::McpServer::shutdown`]). Closed by the user
+    /// (`by_user`), waiting agents learn that the review is over; otherwise
+    /// they wait again, which restarts the app. Override to also stop the
+    /// document's background work, and call [`shutdown_channel`] from it.
+    fn shutdown(&self, by_user: bool) {
+        shutdown_channel(self, by_user);
+    }
+
     /// The lines of `viewer_status` about this document, each ending in `\n`.
     fn status_text(&self) -> String;
+}
+
+/// What [`Doc::shutdown`] does by default: close the channel (`by_user`) or
+/// quit it.
+pub fn shutdown_channel<D: Doc + ?Sized>(doc: &D, by_user: bool) {
+    if by_user {
+        doc.channel().close();
+    } else {
+        doc.channel().quit();
+    }
 }
 
 /// Context of a call of one of the app's own tools.
